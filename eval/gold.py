@@ -41,8 +41,13 @@ def _check(o, seen, corpus):
     return None
 
 
-def load(path, corpus=None):
-    """Return list of gold dicts; corpus=None means schema-only. Raises ValueError 'line N: reason'."""
+# quick gate subset: one query per (lang, kind) of gold.jsonl, plus one extra vi/code
+QUICK = {"q001", "q002", "q003", "q004", "q031", "q032", "q033", "q041", "q042", "q045"}
+
+
+def load(path, corpus=None, quick=False):
+    """Return list of gold dicts; corpus=None means schema-only; quick=True keeps only QUICK ids.
+    Raises ValueError 'line N: reason'."""
     out, seen = [], set()
     for n, line in enumerate(Path(path).read_text().splitlines(), 1):
         if not line.strip():
@@ -56,6 +61,11 @@ def load(path, corpus=None):
             raise ValueError(f"line {n}: {err}")
         seen.add(o["id"])
         out.append(o)
+    if quick:
+        missing = QUICK - seen
+        if missing:
+            raise ValueError(f"quick ids not in gold: {sorted(missing)}")
+        out = [o for o in out if o["id"] in QUICK]
     return out
 
 

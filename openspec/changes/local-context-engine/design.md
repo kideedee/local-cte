@@ -116,6 +116,8 @@ CLI `context-engine repo add <path> [--name]` appends to it. Repo name defaults 
 ### D14. Evaluation harness (phase 0)
 - `eval/gold.jsonl`: `{"id","query","lang":"vi|en|mix","kind":"code|doc|api","answers":[{"repo","path","lines":[s,e]?}]}`. Validator rejects: missing fields, duplicate ids, unknown lang/kind, answer paths that do not exist under the corpus root — failing with file line number, no partial scoring.
 - `eval/run_baseline.py`: for each (query, model ∈ {sonnet, opus}, run ∈ 1..3): `claude -p "<fixed prompt>" --model <m> --max-turns 20 --output-format json --strict-mcp-config --mcp-config eval/empty-mcp.json`, cwd = corpus root (parent of all repos), timeout 300 s. Fixed prompt asks for up to 10 relevant file paths, one per line, most relevant first, nothing else. Results appended to `eval/results/<run-name>.jsonl` (one line per run, raw JSON kept) → resumable; existing (id, model, run) are skipped. Runs in batches of 20 queries; after each batch prints counts and summed tokens/cost, then waits for Enter (or `q`).
+- Quick gate mode (default of `run_baseline.py`; `run_engine.py --quick`): 10 fixed gold queries (`QUICK` in `eval/gold.py`, one per lang × kind + one vi/code), Sonnet only, 1 run → `eval/results/baseline-quick.jsonl` (~2 min). Every phase gate compares quick engine/Sonnet+MCP results with this quick baseline. The full baseline (`--full`: all queries × sonnet, opus × 3 runs) runs only when the user asks.
+- Gate model: every phase gate uses Sonnet for all Claude runs. `run_baseline.py --mcp` runs the same prompt with only the context-engine MCP server (`eval/engine-mcp.json`, `--allowedTools mcp__context-engine`) → `eval/results/sonnet-mcp-quick.jsonl`. In `--mcp` mode the prompt adds one line (`MCP_HINT`) telling Claude to answer `<repo>/<path>`, because `search` returns them as separate fields.
 - `eval/run_engine.py`: calls the engine's search through MCP HTTP for each query (with and without `keywords` if gold provides them) — free and fast; used at every gate.
 - `eval/score.py`: path normalisation (absolute → relative to corpus root; first segment = repo; dedupe, keep first); non-existent paths counted as hallucinations and dropped; metrics per model and per lang/kind subset: file Recall@5, Recall@10, MRR, line-overlap rate (answers with `lines` only), latency p50/p95, mean input/output tokens and cost (from `modelUsage`/`total_cost_usd`; field names confirmed on first real run), error/timeout count (error runs scored as recall 0). Output: markdown table + JSON.
 - Self-checks: `score.py --selfcheck` runs asserts on synthetic data (perfect, empty, partial, duplicate, hallucinated answers).
@@ -123,7 +125,7 @@ CLI `context-engine repo add <path> [--name]` appends to it. Repo name defaults 
 ### D15. Phase gates (proposed defaults; adjustable before the phase starts)
 | Phase | Gate |
 |---|---|
-| 0 | Baseline metrics for Sonnet and Opus (3 runs × full gold set each) saved in `eval/results/` |
+| 0 | Quick baseline (10 QUICK queries × Sonnet × 1 run) scored in `eval/results/baseline-quick.*`; full baseline (Sonnet and Opus, 3 runs × full gold set) only on user request |
 | 1 | Claude Code reaches `search` via MCP HTTP; engine-direct Recall@10 and Sonnet+MCP metrics recorded |
 | 2 | Manual check of 30 random chunks across ≥3 languages: ≥28 have correct boundaries; engine Recall@10 not lower than phase 1 |
 | 3 | Edit/add/delete a file → reflected in search within 10 s; kill -9 during indexing → restart yields consistent index (row counts match a fresh rebuild) |

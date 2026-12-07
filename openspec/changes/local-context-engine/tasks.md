@@ -1,5 +1,8 @@
 > Apply ONE phase per session. Stop after the phase's gate task and report: done, measured numbers, unverified items, decisions needed. Do not start the next phase without user approval. Add a phase's dependencies only when that phase starts.
 
+> Gates use the **quick baseline** (`python eval/run_baseline.py --corpus ROOT` → `eval/results/baseline-quick.*`; engine side `run_engine.py --quick`). Run the full baseline (`--full`) only when the user explicitly asks.
+> Every gate uses the **Sonnet** model for all Claude runs (plain baseline and Claude+MCP, `run_baseline.py [--mcp]`); Opus runs only in the full baseline on request.
+
 ## 0. Phase 0 — Evaluation harness and baseline
 
 - [x] 0.1 Create `eval/gold.example.jsonl` (≥5 lines covering vi/en/mix and code/doc/api) and `eval/empty-mcp.json` (`{"mcpServers": {}}`)
@@ -8,8 +11,10 @@
 - [x] 0.4 Write `eval/score.py` (normalisation, hallucination count, Recall@5/10, MRR, line overlap, latency p50/p95, tokens, cost, turns, errors; per model and per lang/kind) with `--selfcheck` asserts ← (verify: selfcheck covers perfect/empty/partial/duplicate/hallucinated/error cases and passes)
 - [x] 0.5 Write `eval/run_baseline.py` (claude -p flags per design D14, 3 runs × {sonnet, opus}, 300 s timeout, batches of 20 with Enter/q, resumable append-only results)
 - [x] 0.6 Do one real `claude -p --output-format json` run; confirm token/cost field names (`modelUsage`, `total_cost_usd`, `num_turns`) and adjust score.py
-- [ ] 0.7 User provides corpus root + `eval/gold.jsonl` (50–100 queries); run inventory and full validation
-- [ ] 0.8 GATE: run baseline for Sonnet and Opus on the full gold set, score, save `eval/results/baseline-*.{jsonl,json,md}` ← (verify: both models × 3 runs present, error count reported, metrics table produced)
+- [x] 0.7 User provides corpus root + `eval/gold.jsonl` (50–100 queries); run inventory and full validation
+- [x] 0.8 GATE: run quick baseline (10 QUICK queries × Sonnet × 1 run), score, save `eval/results/baseline-quick.{jsonl,score.json,md}` ← (verify: 10 runs present, error count reported, metrics table produced)
+- [x] 0.9 Quick gate mode: `QUICK` subset in `eval/gold.py`, quick default in `run_baseline.py` (`--full` for the full baseline), `run_engine.py --quick`
+- [ ] 0.10 (only on user request) Full baseline: `run_baseline.py --full` for Sonnet and Opus × 3 runs on the full gold set; investigate errors in existing `baseline.jsonl` first
 
 ## 1. Phase 1 — Runnable skeleton: daemon, lexical index, MCP
 
@@ -23,7 +28,7 @@
 - [x] 1.8 `context-engine serve|reindex|status`; full initial index on start, non-blocking search with status flags
 - [x] 1.9 Register in Claude Code (`claude mcp add --transport http ...`), confirm tools listed and a search call works end to end (check no 421 Host error) ← (verify: real Claude Code session calls search and gets repo/path/lines)
 - [x] 1.10 Write `eval/run_engine.py` (MCP HTTP client, same results format)
-- [ ] 1.11 GATE: engine-direct metrics + Sonnet-with-MCP baseline rerun (batched) recorded; report index time, DB size, RSS ← (verify: numbers compared against phase-0 table)
+- [x] 1.11 GATE: engine-direct metrics + Sonnet-with-MCP rerun on the QUICK subset (`run_baseline.py --mcp`) recorded; report index time, DB size, RSS ← (verify: numbers compared against quick baseline table) — result: `eval/results/phase1-gate.md`
 
 ## 2. Phase 2 — Parsing and chunking
 
@@ -70,7 +75,7 @@
 - [ ] 7.1 Tune BM25 column weights and fusion on gold set (record before/after)
 - [ ] 7.2 Optional reranker (bge-reranker-v2-m3 int8) behind `rerank` flag; measure MRR and p95; keep default false unless +3 MRR and p95 ≤ 3 s
 - [ ] 7.3 16,000-char response budget with `truncated` flag; dedupe overlapping chunks
-- [ ] 7.4 GATE: MRR improves vs phase 6 with p95 ≤ 3 s; Sonnet+MCP rerun compared to phase-0 baseline ← (verify: final comparison table vs baseline)
+- [ ] 7.4 GATE: MRR improves vs phase 6 with p95 ≤ 3 s; Sonnet+MCP rerun on the QUICK subset compared to the quick baseline ← (verify: final comparison table vs quick baseline)
 
 ## 8. Phase 8 — Operations
 

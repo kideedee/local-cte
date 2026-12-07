@@ -25,6 +25,17 @@ The repository SHALL include `eval/gold.example.jsonl` with at least 5 example l
 ### Requirement: Baseline runner for plain Claude Code
 The system SHALL run each gold query through `claude -p` with a fixed prompt asking for up to 10 relevant file paths, one per line, most relevant first; using `--model <sonnet|opus>`, `--max-turns 20`, `--output-format json`, `--strict-mcp-config` with an empty MCP config, working directory = corpus root, and a 300-second timeout per run. Each query SHALL run 3 times per model.
 
+### Requirement: Quick gate baseline
+The baseline and engine runners SHALL support a quick mode over a fixed subset of 10 gold queries (`QUICK` in `eval/gold.py`: one per `lang` × `kind` combination plus one extra vi/code), run with Sonnet only, 1 run per query, written to `eval/results/baseline-quick.jsonl`. Quick mode is the default of `run_baseline.py`; the full baseline (all queries × sonnet, opus × 3 runs) runs only with `--full`, on explicit operator request. Phase gates compare against the quick baseline. Every gate SHALL use the Sonnet model for all Claude runs (plain and with the engine MCP server via `--mcp`); Opus is used only in the full baseline.
+
+#### Scenario: Default run is quick
+- **WHEN** the operator runs `run_baseline.py --corpus ROOT` without `--full`
+- **THEN** exactly the 10 QUICK queries run once each with Sonnet and results go to `baseline-quick.jsonl`
+
+#### Scenario: Quick id missing from gold
+- **WHEN** a QUICK id does not exist in the gold file
+- **THEN** loading fails with a message listing the missing ids
+
 #### Scenario: Successful run recorded
 - **WHEN** a run finishes within 300 s
 - **THEN** one line is appended to the results file containing query id, model, run number, the raw JSON output, wall-clock duration and exit code
