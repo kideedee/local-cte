@@ -1,0 +1,6 @@
+{"id":"ex1","query":"where is the refund amount validated","lang":"en","kind":"code","answers":[{"repo":"payment-svc","path":"src/refund.py","lines":[10,40]}]}
+{"id":"ex2","query":"hàm tính phí vận chuyển nằm ở đâu","lang":"vi","kind":"code","answers":[{"repo":"order-svc","path":"src/shipping/fee.py"}]}
+{"id":"ex3","query":"tài liệu hướng dẫn deploy service lên staging","lang":"vi","kind":"doc","answers":[{"repo":"infra","path":"docs/deploy.md"}]}
+{"id":"ex4","query":"how do we configure retry policy for the gateway","lang":"en","kind":"doc","answers":[{"repo":"gateway","path":"README.md"}],"keywords":["retry","policy"]}
+{"id":"ex5","query":"API tạo order mới POST /orders xử lý ở đâu","lang":"mix","kind":"api","answers":[{"repo":"order-svc","path":"openapi.yaml","lines":[100,140]},{"repo":"order-svc","path":"src/api/orders.py"}],"keywords":["POST /orders"]}
+{"id":"ex6","query":"endpoint lấy list user có pagination","lang":"mix","kind":"api","answers":[{"repo":"user-svc","path":"openapi.yaml"}]}

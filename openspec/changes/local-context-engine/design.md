@@ -1,0 +1,156 @@
+## Context
+
+- Repo state: `uv` skeleton, Python 3.14.3 (`requires-python >=3.14`), no dependencies, no tests.
+- Corpus: many microservice repos, >1M lines total, mixed languages; plus md, docx, pdf, OpenAPI. Queries in Vietnamese, English or mixed.
+- Target machines: (A) CPU only, ≥32 GB RAM — primary; (B) CPU + 16 GB GPU — same code, different ONNX execution provider.
+- Runtime must not call external APIs. Models are downloaded once at install.
+- Licences allowed: MIT / Apache-2.0 / BSD. Non-commercial (NC) and custom-terms model licences are excluded.
+- Verified locally: SQLite 3.50.4 in the uv Python 3.14 build has FTS5; `unicode61 remove_diacritics 2` works; `enable_load_extension` exists. `mcp` 2.3.0 installs and imports on 3.14 (`MCPServer`, `streamable_http_app()`); no end-to-end request tested yet.
+- Reference: vibervn-context-engine (HTTP daemon on 6699, per-project worker, per-repo SurrealDB, Voyage embeddings, non-commercial licence) — design reference only, no code reuse.
+
+Convention used below: **[F]** fact verified, **[A]** assumption to be measured.
+
+## Goals / Non-Goals
+
+**Goals:**
+- Return ranked `{repo, path, start_line, end_line, kind, score, why[], snippet}` for natural-language queries across all registered repos.
+- Fill the gaps grep cannot: cross-language (VI→EN) queries, unknown keywords, cross-service relations, binary docs.
+- Run within machine A: query p95 ≤ 1.5 s (rerank off), daemon RSS ≤ 4 GB.
+- Every layer justified by gold-set measurement against the previous phase.
+
+**Non-Goals:**
+- Replacing Claude Code's grep/read tools; the engine returns locations, the agent reads files itself.
+- SCIP/LSP-precise cross references (name-matching + routes only).
+- Local LLM for query rewriting (translation is delegated to the calling agent via `keywords`).
+- OCR of scanned PDFs, Docling, file-watcher libraries, ANN indexes, external vector DBs.
+- Multi-user / remote serving; authentication (daemon binds 127.0.0.1 only).
+- pytest/ruff/pyright suites (user decision): correctness is checked by gold-set metrics plus assert-based self-checks.
+
+## Decisions
+
+### D1. Language: Python 3.14
+Heavy work runs in native libraries (SQLite, tree-sitter, onnxruntime, numpy). Alternatives: Rust (single binary, but ONNX/tree-sitter integration costs more effort), Go (would allow Zoekt reuse but weak ML ecosystem).
+
+### D2. Process model: long-lived daemon, MCP over streamable HTTP
+One process per machine serves all Claude Code sessions, loads models once, and is the single writer to the index. Built with `mcp` 2.x: `MCPServer` + `streamable_http_app(json_response=True)` mounted in a Starlette app whose lifespan enters `mcp.session_manager.run()` and starts the indexer thread [F: mcp migration docs]. Default bind `127.0.0.1:6700` (6699 is vibervn's default), path `/mcp`. Alternative stdio-per-session rejected: N processes, N model loads, concurrent writers.
+
+### D3. Store: one SQLite database with a `repo` column
+`~/.context-engine/index.db`, WAL mode. Cross-service queries need one ranking space; BM25 scores from separate FTS indexes are not comparable, and `ATTACH` is capped (10 default, 125 max). Re-indexing one repo = `DELETE ... WHERE repo = ?`. Alternative per-repo DB (vibervn style) rejected for those reasons.
+
+Schema (grows per phase; columns added only in the phase that needs them):
+```
+repos(name PK, path, added_at)
+files(id PK, repo, path, size, mtime_ns, sha1, lang, kind, indexed_at, UNIQUE(repo,path))
+chunks(id PK, file_id FK, start_line, end_line, kind, symbol, text, embedded INT DEFAULT 0, vec BLOB NULL)
+chunks_fts  FTS5(path, body, idents, content='', tokenize='unicode61 remove_diacritics 2')   -- contentless, rowid = chunks.id
+symbols(id PK, repo, file_id, name, kind, start_line, end_line)          -- phase 5
+edges(src_symbol, dst_symbol, kind)                                        -- phase 5: import|call|inherit|http
+routes(id PK, repo, file_id, method, path_template, norm_path, line, source) -- phase 5: openapi|decorator|client
+meta(key PK, value)                                                        -- schema_version, last_scan_at
+```
+
+### D4. Repo registry: config file
+`~/.context-engine/config.toml` (read with stdlib `tomllib`):
+```toml
+port = 6700
+[[repos]]
+name = "payment-svc"
+path = "/abs/path/payment-svc"
+```
+CLI `context-engine repo add <path> [--name]` appends to it. Repo name defaults to the directory name; duplicate names are rejected.
+
+### D5. File selection (junk filter)
+1. Candidate list from `git ls-files -co --exclude-standard` (respects .gitignore; includes untracked non-ignored). Non-git directory → error for that repo, reported in `index_status`.
+2. Skip size > 1 MiB; skip binary (NUL byte in first 8 KiB).
+3. Built-in exclude globs: `**/node_modules/**`, `**/vendor/**`, `**/dist/**`, `**/build/**`, `**/target/**`, `**/.venv/**`, `**/__pycache__/**`, `*.min.js`, `*.min.css`, `*.map`, `*.lock`, `package-lock.json`, `yarn.lock`, `pnpm-lock.yaml`, `go.sum`, `poetry.lock`, `uv.lock`, `Cargo.lock`, `*.pb.go`, `*_pb2.py`, `*.g.dart`, `*.generated.*`, `*.snap`, `*.svg`, `*.ipynb`.
+4. Generated header: first 5 lines match `(?i)(code generated|do not edit|@generated|auto-generated)` → skip.
+5. Per-repo override `.context-engine.toml` at repo root: `exclude = [globs]`, `include = [globs]` (include wins over built-in excludes, not over size/binary).
+
+### D6. Lexical layer: FTS5 BM25
+- Columns: `path` (path segments), `body` (raw text), `idents` (identifier sub-words: `getRefundById` → `get refund by id`, `refund_service` → `refund service`, lower-cased). BM25 weights path 2.0, body 1.0, idents 0.5 (tunable in phase 7).
+- Query: tokens from `query` + `keywords`, each identifier also split; each token quoted (FTS5 syntax-safe), OR-joined. Diacritics folded by the tokenizer both sides.
+- Phase 1 unit = whole file (user decision). Line localisation: scan the file's lines, choose the 40-line window with the most distinct query-token hits (ties → earliest); return that range and the top-hit lines as snippet (≤3 lines, ≤200 chars each).
+
+### D7. Chunking (phase 2)
+- tree-sitter via `tree-sitter-language-pack`; language from extension map.
+- cAST-style: walk top-level nodes; a function/method/class node ≤ 150 lines is one chunk; larger nodes are split recursively by child nodes; adjacent small siblings (incl. imports/comments) merged until 150 lines. Each chunk records `symbol` (qualified name when available).
+- No grammar / parse error ratio > 30 % → fallback 60-line windows with 10-line overlap.
+- Markdown: split at headings (H1–H3); chunk carries heading path. Sections > 150 lines split by paragraphs.
+- OpenAPI (yaml/json with top-level `openapi` or `swagger` key): one chunk per `path+method` (summary, description, params, schemas referenced by name); line range of the operation in source.
+
+### D8. Incremental updates (phase 3)
+- Poll every 5 s: `git ls-files` per repo + `os.stat` (size, mtime_ns). Changed stat → read + sha1; unchanged sha1 → update stat only. New/changed/deleted files processed one per transaction (delete old chunks/fts/symbols/routes, insert new).
+- Embedding is a separate queue: rows with `embedded = 0`, processed in batches by a worker thread; BM25 is usable immediately.
+- Crash safety: WAL + per-file transactions; on start, queue resumes from `embedded = 0`; a file whose transaction did not commit is simply re-detected.
+- [A] stat-polling ~10–50k files every 5 s costs < 200 ms CPU; measured in phase 3, fallback interval 15 s.
+
+### D9. Semantic layer (phase 4)
+- Runtime: onnxruntime (CPU EP default; CUDA EP when `device = "cuda"` and onnxruntime-gpu installed). fastembed used where it ships the model.
+- Candidates (all MIT/Apache) [F: HF model cards]: multilingual-e5-small (118M, ONNX int8 available), multilingual-e5-base (278M, ONNX int8 available), bge-m3 (567M, ONNX fp32), Qwen3-Embedding-0.6B (596M, fastembed quantized), AITeamVN/Vietnamese_Embedding (568M, ONNX fp32). Excluded: jina-code-embeddings (CC-BY-NC), embeddinggemma (Gemma terms).
+- Bake-off on machine A: index throughput (chunks/s), full-corpus index time, query latency, gold-set Recall@10/MRR by language subset (vi/en/mix). Winner = best Recall@10 among models whose full-corpus index time ≤ 4 h; ties → smaller model.
+- Vectors: int8-quantised, stored as `chunks.vec` BLOB (single source of truth), loaded into one numpy matrix at start; brute-force dot product. [A] ≤150k chunks × 1024 dims int8 ≈ 150 MB, < 50 ms/query.
+- Text embedded = `repo/path` + `symbol` + chunk text, truncated to the model's max tokens.
+
+### D10. Fusion and ranking (phases 4, 7)
+- RRF (k = 60) over lists: BM25 top-100, vector top-100, symbol exact/prefix matches top-50 (phase 5). Group by file: a file's best chunk represents it; max 3 chunks per file in output.
+- Rerank (bge-reranker-v2-m3 int8, Apache-2.0) over top-20 fused chunks — enabled only if it raises MRR by ≥ 3 points on the gold set with p95 ≤ 3 s; otherwise shipped disabled.
+- Output budget: `k` results (default 10, max 50); snippet ≤ 3 lines; whole response ≤ 16,000 characters (results dropped from the tail to fit).
+
+### D11. Code graph (phase 5)
+- Definitions/references via tree-sitter tags queries (`tags.scm`) per language; edges by name match, same-file > same-repo > cross-repo preference; import edges from import statements resolved to repo files where possible.
+- Routes: OpenAPI operations; framework decorators/annotations for the frameworks actually found in the corpus (inventory produced in phase 0, task 0.2). Client side: string literals containing `/` that normalise to a known route.
+- Normalisation: lower-case, strip scheme/host/query, collapse `{id}`, `:id`, `<id>`, `{id:int}` and numeric segments to `{}`, strip trailing `/`.
+- `related` answers: callers/callees of a symbol; server + clients of a route.
+
+### D12. Documents (phase 6)
+- docx: `python-docx`, split by Heading styles; pdf: `pypdf` text per page, split by detected numbered/upper-case headings, fallback per page. Line numbers for docs = paragraph index (docx) / page number (pdf), reported with `kind = "doc"` and a `locator` string (`page 12`, `§3.2 Refund policy`).
+- PDF with no text layer → not indexed, listed under `unparsed_files` in `index_status`.
+
+### D13. Error contract (MCP)
+- Invalid input (empty `query` and empty `keywords`; `k` outside 1–50; unknown repo name; invalid glob) → `ToolError` with a message naming the bad field and, for repos, the list of known repo names.
+- Index not ready: search returns available results plus `status = {indexing, stale, last_indexed_at, semantic: "ready"|"building"|"unavailable"}`. Never blocks waiting for indexing.
+- Missing model files → semantic layer `unavailable`, lexical continues, `index_status` tells the operator to run `context-engine download-models`.
+- Repo path missing at scan → repo marked `error: path not found`, its existing rows kept (stale) until removed via CLI.
+- Internal exception in a tool → logged with traceback to `~/.context-engine/daemon.log`; client gets `ToolError("internal error, see daemon.log")`.
+
+### D14. Evaluation harness (phase 0)
+- `eval/gold.jsonl`: `{"id","query","lang":"vi|en|mix","kind":"code|doc|api","answers":[{"repo","path","lines":[s,e]?}]}`. Validator rejects: missing fields, duplicate ids, unknown lang/kind, answer paths that do not exist under the corpus root — failing with file line number, no partial scoring.
+- `eval/run_baseline.py`: for each (query, model ∈ {sonnet, opus}, run ∈ 1..3): `claude -p "<fixed prompt>" --model <m> --max-turns 20 --output-format json --strict-mcp-config --mcp-config eval/empty-mcp.json`, cwd = corpus root (parent of all repos), timeout 300 s. Fixed prompt asks for up to 10 relevant file paths, one per line, most relevant first, nothing else. Results appended to `eval/results/<run-name>.jsonl` (one line per run, raw JSON kept) → resumable; existing (id, model, run) are skipped. Runs in batches of 20 queries; after each batch prints counts and summed tokens/cost, then waits for Enter (or `q`).
+- `eval/run_engine.py`: calls the engine's search through MCP HTTP for each query (with and without `keywords` if gold provides them) — free and fast; used at every gate.
+- `eval/score.py`: path normalisation (absolute → relative to corpus root; first segment = repo; dedupe, keep first); non-existent paths counted as hallucinations and dropped; metrics per model and per lang/kind subset: file Recall@5, Recall@10, MRR, line-overlap rate (answers with `lines` only), latency p50/p95, mean input/output tokens and cost (from `modelUsage`/`total_cost_usd`; field names confirmed on first real run), error/timeout count (error runs scored as recall 0). Output: markdown table + JSON.
+- Self-checks: `score.py --selfcheck` runs asserts on synthetic data (perfect, empty, partial, duplicate, hallucinated answers).
+
+### D15. Phase gates (proposed defaults; adjustable before the phase starts)
+| Phase | Gate |
+|---|---|
+| 0 | Baseline metrics for Sonnet and Opus (3 runs × full gold set each) saved in `eval/results/` |
+| 1 | Claude Code reaches `search` via MCP HTTP; engine-direct Recall@10 and Sonnet+MCP metrics recorded |
+| 2 | Manual check of 30 random chunks across ≥3 languages: ≥28 have correct boundaries; engine Recall@10 not lower than phase 1 |
+| 3 | Edit/add/delete a file → reflected in search within 10 s; kill -9 during indexing → restart yields consistent index (row counts match a fresh rebuild) |
+| 4 | Hybrid Recall@10 ≥ phase-2 Recall@10 + 5 points on full gold set; full-corpus embedding ≤ 4 h on machine A; query p95 ≤ 1.5 s |
+| 5 | On ≥10 sample routes with hand-made answers: `related` server+client precision ≥ 0.8 and recall ≥ 0.8 |
+| 6 | Gold `kind=doc` subset Recall@10 ≥ 0.7 |
+| 7 | MRR improves vs phase 6 with p95 ≤ 3 s; response always ≤ 16,000 chars |
+| 8 | Fresh install + index + query works on machine A and machine B; daemon RSS ≤ 4 GB on A |
+
+## Risks / Trade-offs
+
+- [Python 3.14 is new; a wheel may be missing for a later dependency] → resolution already checked for core libs; if a phase-specific lib lacks 3.14 wheels, fall back to pinning Python 3.13 (one-line change in `.python-version`/`pyproject.toml`).
+- [`mcp` 2.x differs from most online 1.x examples] → use migration doc API (`MCPServer`, lifespan with `session_manager.run()`); phase 1 task verifies an end-to-end Claude Code call first.
+- [DNS-rebinding protection returns 421 for Host without port] → Claude Code sends host:port [A]; verified in phase 1.
+- [CPU embedding too slow for bge-m3-class models] → bake-off includes small models; lexical + graph layers stand alone if no model passes the gate.
+- [Whole-file BM25 in phase 1 favours long files] → accepted for phase 1 only; replaced by AST chunks in phase 2.
+- [Name-matching graph produces false edges for common names (`get`, `handle`)] → prefer same-file/same-repo, skip names shorter than 4 chars or in a stop-list; measured at phase 5 gate.
+- [`tree-sitter-language-pack` may not ship `tags.scm` for every language] → [A] to verify at phase 5 start; missing ones taken from Aider's Apache-2.0 query files or written per language actually present.
+- [Baseline cost / plan limits: ≈600 Claude sessions] → batches of 20 with manual continue; resumable results.
+- [No pytest suite (user decision)] → regressions only visible through gold metrics; mitigated by assert self-checks in scorer and chunker.
+- [Single DB: one corrupt file affects all repos] → WAL + per-file transactions; `context-engine reindex --all` rebuilds from sources.
+
+## Migration Plan
+
+Greenfield. Each phase is applied, gated, then committed. Rollback = revert the phase's commits; the index is derived data and is rebuilt with `context-engine reindex --all` after any schema change (`meta.schema_version` mismatch triggers automatic rebuild on start).
+
+## Open Questions
+
+- Corpus root path and the 50–100 gold queries — provided by the user before task 0.4 (template ships first).
+- Gate thresholds in D15 are proposed defaults; user confirms or edits each before its phase starts.
