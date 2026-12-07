@@ -1,10 +1,48 @@
-# Python-generated files
+# Python bytecode / build
 __pycache__/
-*.py[oc]
+*.py[cod]
+*$py.class
+*.so
 build/
 dist/
 wheels/
-*.egg-info
+*.egg-info/
+*.egg
+.eggs/
+pip-wheel-metadata/
 
-# Virtual environments
-.venv
+# Virtual environments / env files
+.venv/
+venv/
+env/
+.env
+.env.*
+
+# Test, coverage, type-check, lint caches
+.pytest_cache/
+.coverage
+.coverage.*
+htmlcov/
+coverage.xml
+.tox/
+.nox/
+.mypy_cache/
+.ruff_cache/
+.pyright/
+.hypothesis/
+
+# Jupyter
+.ipynb_checkpoints/
+
+# PyCharm / JetBrains (whole project config is per-machine)
+.idea/
+*.iml
+*.iws
+out/
+
+# OS / editors
+.DS_Store
+Thumbs.db
+*.swp
+*~
+.vscode/
