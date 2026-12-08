@@ -2,12 +2,12 @@
 import logging, socket, threading
 from contextlib import asynccontextmanager
 from .. import config
-from ..ingest import index_all
+from ..ingest import poll_forever
 from .mcp_app import mcp
 
 
 def start_indexer() -> None:
-    threading.Thread(target=index_all, daemon=True, name="indexer").start()
+    threading.Thread(target=poll_forever, daemon=True, name="indexer").start()
 
 
 def build_app():

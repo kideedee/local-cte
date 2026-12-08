@@ -1,6 +1,6 @@
 import subprocess
 from context_engine import config, store
-from context_engine.ingest import index_repo
+from context_engine.ingest import sync_repo
 from context_engine.retrieve.lexical import search, tokens
 
 
@@ -22,7 +22,7 @@ def test_index_search_delete(tmp_path, monkeypatch):
     monkeypatch.setattr(config, "HOME", tmp_path)
     monkeypatch.setattr(config, "DB", tmp_path / "t.db")
     db = store.connect()
-    assert index_repo(db, "repo", str(r)) == 3
+    assert sync_repo(db, "repo", str(r)) == 3
     paths = {"repo": str(r)}
     S = lambda q, kw=None, **f: search(db, paths, q, kw, f.get("repos"), None, f.get("g"), f.get("kind"), 10)
     assert [x["path"] for x in S("refund")] == ["Svc.java"]                      # identifier split

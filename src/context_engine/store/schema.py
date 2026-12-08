@@ -1,12 +1,12 @@
 """Table definitions and the schema version check: on version mismatch drop everything and rebuild (index data is derived)."""
 import sqlite3
 
-SCHEMA_VERSION = "2"
+SCHEMA_VERSION = "3"
 SCHEMA = """
 CREATE TABLE repos(name TEXT PRIMARY KEY, path TEXT NOT NULL, added_at TEXT);
 CREATE TABLE files(id INTEGER PRIMARY KEY, repo TEXT NOT NULL, path TEXT NOT NULL, size INT, mtime_ns INT,
   sha1 TEXT, lang TEXT, kind TEXT, indexed_at TEXT, UNIQUE(repo, path));
-CREATE TABLE chunks(id INTEGER PRIMARY KEY, file_id INT NOT NULL REFERENCES files(id), start_line INT, end_line INT, kind TEXT, symbol TEXT);
+CREATE TABLE chunks(id INTEGER PRIMARY KEY, file_id INT NOT NULL REFERENCES files(id), start_line INT, end_line INT, kind TEXT, symbol TEXT, hash TEXT);
 CREATE INDEX chunks_file ON chunks(file_id);
 CREATE VIRTUAL TABLE chunks_fts USING fts5(path, body, idents, content='', contentless_delete=1,
   tokenize='unicode61 remove_diacritics 2');

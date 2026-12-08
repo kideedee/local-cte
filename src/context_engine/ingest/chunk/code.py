@@ -4,7 +4,7 @@ from functools import lru_cache
 import tree_sitter as ts
 import tree_sitter_language_pack as pack
 from ... import config
-from .fallback import Chunk, split_lines
+from .base import Chunk, split_lines
 
 
 @lru_cache(maxsize=None)

@@ -48,6 +48,17 @@ From phase 3, the daemon SHALL rescan every registered repo every 5 seconds usin
 - **WHEN** the daemon is killed with SIGKILL while indexing and restarted
 - **THEN** after the next full scan the file/chunk counts equal those of a fresh `reindex --all`
 
+### Requirement: Single writer lock
+Index writes SHALL be serialised by an exclusive file lock `~/.context-engine/index.lock`. The daemon MUST hold it only during a sync pass and skip the pass when it is held; `context-engine reindex` MUST wait up to 30 s for it and then exit non-zero with "indexer is busy". The lock MUST be released when its holder dies.
+
+#### Scenario: Reindex while daemon polls
+- **WHEN** `reindex --all` runs while the daemon is running
+- **THEN** the daemon skips passes during the reindex, no constraint errors occur, and counts equal a fresh index
+
+#### Scenario: Holder crashes
+- **WHEN** the process holding the lock is killed with SIGKILL
+- **THEN** the next daemon pass or `reindex` acquires the lock
+
 ### Requirement: Repo path errors
 If a registered repo path does not exist or is not a git working tree at scan time, the indexer SHALL mark the repo with an error message, keep its existing rows, continue with other repos, and report the error in `index_status`.
 

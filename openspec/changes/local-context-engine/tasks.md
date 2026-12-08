@@ -42,15 +42,17 @@
 
 ## 3. Phase 3 — Incremental updates
 
-- [ ] 3.1 5-second stat poll + sha1 change detection; per-file transactions for add/change/delete
-- [ ] 3.2 Repo error handling (path missing / not git → error, keep rows, stale flag)
-- [ ] 3.3 Measure poll cost on the full corpus; switch interval to 15 s if a poll exceeds 200 ms CPU
-- [ ] 3.4 GATE: edit/add/delete reflected within 10 s; SIGKILL during indexing then restart → counts equal fresh `reindex --all` ← (verify: crash test performed and counts compared)
+- [x] 3.1 5-second stat poll + sha1 change detection; per-file transactions for add/change/delete
+- [x] 3.2 Repo error handling (path missing / not git → error, keep rows, stale flag)
+- [x] 3.3 Measure poll cost on the full corpus; switch interval to 15 s if a poll exceeds 200 ms CPU
+- [x] 3.5 Single writer lock: `sources.index_lock` (flock on `index.lock`); daemon skips a pass when held, `reindex` waits 30 s; tests incl. killed holder
+- [x] 3.6 `chunks.hash` = sha1(repo/path + symbol + text) via `ingest.pipeline.chunk_hash`, SCHEMA_VERSION "3"; test that editing one method changes one hash
+- [x] 3.4 GATE: edit/add/delete reflected within 10 s; SIGKILL during indexing then restart → counts equal fresh `reindex --all` ← (verify: crash test performed and counts compared)
 
 ## 4. Phase 4 — Local semantic layer
 
 - [ ] 4.1 Add `numpy`, `onnxruntime` (and `fastembed` if used); `download-models` command (only networked command); model dir `~/.context-engine/models`
-- [ ] 4.2 Embedding worker: queue on `embedded = 0`, batching, int8 quantisation into `chunks.vec`, resume after restart; `device = cpu|cuda` config
+- [ ] 4.2 Embedding worker: cache `~/.context-engine/embed-cache.db` `vectors(hash, vec, last_used)` keyed by sha1(model_id + chunk embed text); reuse cached vectors, queue only chunks whose hash is missing, batching, int8 quantisation, resume after restart, prune entries unused > 30 days at start; `device = cpu|cuda` config
 - [ ] 4.3 In-RAM matrix load + incremental update; dot-product top-100; semantic status (ready/building/unavailable)
 - [ ] 4.4 RRF fusion (k=60) with `why` signals
 - [ ] 4.5 Bake-off on machine A: multilingual-e5-small, multilingual-e5-base, bge-m3, Qwen3-Embedding-0.6B, Vietnamese_Embedding — throughput, full index time, p95, Recall@10/MRR per lang subset; pick winner per design D9 and record licence

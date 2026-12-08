@@ -3,7 +3,7 @@ kind `api`, symbol `POST /refunds`, text = method, path, summary, description, p
 import logging
 import yaml
 from ... import config
-from .fallback import Chunk
+from .base import Chunk
 
 log = logging.getLogger("context_engine")
 Loader = getattr(yaml, "CSafeLoader", yaml.SafeLoader)

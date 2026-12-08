@@ -18,6 +18,10 @@ BUILTIN_EXCLUDE = ["**/node_modules/**", "**/vendor/**", "**/dist/**", "**/build
                    "pnpm-lock.yaml", "go.sum", "poetry.lock", "uv.lock", "Cargo.lock", "*.pb.go", "*_pb2.py", "*.g.dart",
                    "*.generated.*", "*.snap", "*.svg", "*.ipynb"]
 GENERATED = re.compile(r"(?i)(code generated|do not edit|@generated|auto-generated)")
+LOCK = HOME / "index.lock"  # flock: one index writer at a time (daemon pass or reindex)
+LOCK_WAIT = 30  # seconds `reindex` waits for the lock
+POLL_SECONDS = 5  # incremental scan interval (design D8); 15 if a poll costs > POLL_CPU_LIMIT
+POLL_CPU_LIMIT = 0.2  # seconds of CPU per poll over all repos
 CHUNK_MAX = 150  # max lines of a code / markdown chunk (design D7)
 WIN, OVERLAP = 60, 10  # fallback line windows
 ERR_RATIO = 0.3  # parse-error line share above which tree-sitter output is discarded

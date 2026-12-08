@@ -1,7 +1,7 @@
 """Markdown chunking at H1-H3 headings; the chunk symbol is the heading path ("Payments > Refunds").
 Sections over 150 lines are split at blank-line paragraph boundaries."""
 from ... import config
-from .fallback import Chunk, split_lines
+from .base import Chunk, split_lines
 
 
 def _split(a: int, b: int, lines: list) -> list[tuple[int, int]]:

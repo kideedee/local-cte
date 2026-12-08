@@ -1,0 +1,87 @@
+import subprocess
+import pytest
+from context_engine import store
+from context_engine.ingest import sync
+
+
+def git(d, *a):
+    subprocess.run(["git", "-C", str(d), *a], check=True, capture_output=True)
+
+
+def test_edit_add_delete(tmp_path, monkeypatch):
+    monkeypatch.setattr("context_engine.config.DB", tmp_path / "i.db")
+    monkeypatch.setattr("context_engine.config.HOME", tmp_path)
+    r = tmp_path / "r"; r.mkdir(); git(r, "init")
+    (r / "A.java").write_text("class A {}\n"); (r / "n.md").write_text("# hi\n")
+    git(r, "add", "."); git(r, "-c", "user.name=a", "-c", "user.email=a@b", "commit", "-m", "x")
+    db = store.connect()
+    assert sync.sync_repo(db, "r", str(r)) == 2 and sync.sync_repo(db, "r", str(r)) == 0
+    (r / "A.java").write_text("class A { int chargebackWindow; }\n"); (r / "B.java").write_text("class B {}\n"); (r / "n.md").unlink()
+    assert sync.sync_repo(db, "r", str(r)) == 3
+    assert set(store.repo_files(db, "r")) == {"A.java", "B.java"}
+    assert db.execute("SELECT count(*) FROM chunks_fts WHERE chunks_fts MATCH 'chargebackWindow'").fetchone()[0] == 1
+    (r / "A.java").touch()  # stat change, same sha1 -> no reindex
+    assert sync.sync_repo(db, "r", str(r)) == 0
+
+
+def test_edit_one_method_changes_one_chunk_hash(tmp_path, monkeypatch):
+    monkeypatch.setattr("context_engine.config.DB", tmp_path / "i.db")
+    monkeypatch.setattr("context_engine.config.HOME", tmp_path)
+    r = tmp_path / "r"; r.mkdir(); git(r, "init")
+    body = "".join(f"  void m{i}() {{\n" + "".join(f"    int v{j} = {i};\n" for j in range(70)) + "  }\n" for i in range(5))
+    f = r / "A.java"; f.write_text("class A {\n" + body + "}\n")
+    db = store.connect(); sync.sync_repo(db, "r", str(r))
+    q = "SELECT start_line,hash FROM chunks ORDER BY start_line"
+    before = db.execute(q).fetchall()
+    assert len(before) >= 3
+    f.write_text(f.read_text().replace("v3 = 2;", "v3 = 99;", 1)); sync.sync_repo(db, "r", str(r))
+    after = db.execute(q).fetchall()
+    assert [a for a, b in zip(after, before) if a != b] and sum(a[1] != b[1] for a, b in zip(after, before)) == 1
+
+
+def _repo(tmp_path, monkeypatch, files):
+    monkeypatch.setattr("context_engine.config.DB", tmp_path / "i.db")
+    monkeypatch.setattr("context_engine.config.HOME", tmp_path)
+    monkeypatch.setattr(sync, "_skipped", {})
+    monkeypatch.setattr(sync, "_rules", {})
+    r = tmp_path / "r"; r.mkdir(); git(r, "init")
+    for rel, c in files.items():
+        (r / rel).parent.mkdir(parents=True, exist_ok=True); (r / rel).write_text(c)
+    return r, store.connect()
+
+
+def test_write_during_read_is_picked_up_next_poll(tmp_path, monkeypatch):
+    r, db = _repo(tmp_path, monkeypatch, {"A.java": "class A {}\n"})
+    sync.sync_repo(db, "r", str(r))
+    (r / "A.java").write_text("class A { int v1; }\n")
+    real = sync.read_if_indexable
+
+    def racing_read(*a):  # editor saves again right after we read the old text
+        text = real(*a)
+        (r / "A.java").write_text("class A { int raceWinner; }\n")
+        return text
+    monkeypatch.setattr(sync, "read_if_indexable", racing_read)
+    sync.sync_repo(db, "r", str(r))
+    monkeypatch.setattr(sync, "read_if_indexable", real)
+    assert sync.sync_repo(db, "r", str(r)) == 1  # newer stat on disk -> re-indexed
+    assert db.execute("SELECT count(*) FROM chunks_fts WHERE chunks_fts MATCH 'raceWinner'").fetchone()[0] == 1
+
+
+def test_override_change_rechecks_unchanged_files(tmp_path, monkeypatch):
+    r, db = _repo(tmp_path, monkeypatch, {"gen/G.java": "class G {}\n", "skip/S.java": "class S {}\n", "A.java": "class A {}\n",
+                                          ".context-engine.toml": 'exclude = ["skip/**"]\n'})
+    sync.sync_repo(db, "r", str(r))
+    assert set(store.repo_files(db, "r")) == {"gen/G.java", "A.java", ".context-engine.toml"}
+    (r / ".context-engine.toml").write_text('exclude = ["gen/**"]\n')  # G and S themselves untouched
+    sync.sync_repo(db, "r", str(r))
+    assert set(store.repo_files(db, "r")) == {"skip/S.java", "A.java", ".context-engine.toml"}
+    assert sync.sync_repo(db, "r", str(r)) == 0  # rules stable again -> stat shortcut back
+
+
+def test_full_rebuild_keeps_rows_on_bad_repo(tmp_path, monkeypatch):
+    r, db = _repo(tmp_path, monkeypatch, {"A.java": "class A {}\n"})
+    sync.sync_repo(db, "r", str(r))
+    with pytest.raises(RuntimeError):
+        sync.sync_repo(db, "r", str(tmp_path / "missing"), full=True)
+    assert set(store.repo_files(db, "r")) == {"A.java"}
+    assert sync.sync_repo(db, "r", str(r), full=True) == 1

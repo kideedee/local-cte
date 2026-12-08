@@ -41,7 +41,7 @@ Schema (grows per phase; columns added only in the phase that needs them):
 ```
 repos(name PK, path, added_at)
 files(id PK, repo, path, size, mtime_ns, sha1, lang, kind, indexed_at, UNIQUE(repo,path))
-chunks(id PK, file_id FK, start_line, end_line, kind, symbol, text, embedded INT DEFAULT 0, vec BLOB NULL)
+chunks(id PK, file_id FK, start_line, end_line, kind, symbol, hash)   -- hash = sha1(repo/path + symbol + text), phase 3; vectors live in embed-cache.db (D9)
 chunks_fts  FTS5(path, body, idents, content='', tokenize='unicode61 remove_diacritics 2')   -- contentless, rowid = chunks.id
 symbols(id PK, repo, file_id, name, kind, start_line, end_line)          -- phase 5
 edges(src_symbol, dst_symbol, kind)                                        -- phase 5: import|call|inherit|http
@@ -80,15 +80,18 @@ CLI `context-engine repo add <path> [--name]` appends to it. Repo name defaults 
 
 ### D8. Incremental updates (phase 3)
 - Poll every 5 s: `git ls-files` per repo + `os.stat` (size, mtime_ns). Changed stat → read + sha1; unchanged sha1 → update stat only. New/changed/deleted files processed one per transaction (delete old chunks/fts/symbols/routes, insert new).
+- Stat is taken before the file is read, so a write racing the read leaves a newer stat on disk and the next poll re-indexes it (git's racy-clean rule).
+- Per-repo include/exclude (`.context-engine.toml`) are compared with the previous pass; on change (and once per daemon start) every file is re-checked, ignoring the stat shortcut. `reindex` is the same sync with the repo's rows dropped first (one code path).
 - Embedding is a separate queue: rows with `embedded = 0`, processed in batches by a worker thread; BM25 is usable immediately.
 - Crash safety: WAL + per-file transactions; on start, queue resumes from `embedded = 0`; a file whose transaction did not commit is simply re-detected.
+- Single writer lock: `~/.context-engine/index.lock`, `fcntl.flock`. The daemon takes it non-blocking for each sync pass only (held → skip the pass, retry next interval); `reindex` waits up to 30 s, then exits non-zero ("indexer is busy"). The OS releases it when the holder dies, SIGKILL included. Prior art: Continue's IndexLock, claude-context's cross-process sync lock.
 - [A] stat-polling ~10–50k files every 5 s costs < 200 ms CPU; measured in phase 3, fallback interval 15 s.
 
 ### D9. Semantic layer (phase 4)
 - Runtime: onnxruntime (CPU EP default; CUDA EP when `device = "cuda"` and onnxruntime-gpu installed). fastembed used where it ships the model.
 - Candidates (all MIT/Apache) [F: HF model cards]: multilingual-e5-small (118M, ONNX int8 available), multilingual-e5-base (278M, ONNX int8 available), bge-m3 (567M, ONNX fp32), Qwen3-Embedding-0.6B (596M, fastembed quantized), AITeamVN/Vietnamese_Embedding (568M, ONNX fp32). Excluded: jina-code-embeddings (CC-BY-NC), embeddinggemma (Gemma terms).
 - Bake-off on machine A: index throughput (chunks/s), full-corpus index time, query latency, gold-set Recall@10/MRR by language subset (vi/en/mix). Winner = best Recall@10 among models whose full-corpus index time ≤ 4 h; ties → smaller model.
-- Vectors: int8-quantised, stored as `chunks.vec` BLOB (single source of truth), loaded into one numpy matrix at start; brute-force dot product. [A] ≤150k chunks × 1024 dims int8 ≈ 150 MB, < 50 ms/query.
+- Vectors: int8-quantised, kept in a content-addressed cache, separate file `~/.context-engine/embed-cache.db`, table `vectors(hash TEXT PRIMARY KEY, vec BLOB, last_used TEXT)`, key = sha1(model_id + embed text) (chunks.hash is the sha1 of the embed text; phase 4 prefixes model_id). The cache survives index.db schema rebuilds and reindex. On file change: re-chunk, reuse vectors whose hash exists, queue only new hashes; prune entries with last_used > 30 days old at daemon start. A rename re-embeds because the path is part of the embed text (accepted). Same idea as Cursor / Continue content-hash caching. Vectors are loaded into one numpy matrix at start; brute-force dot product. [A] ≤150k chunks × 1024 dims int8 ≈ 150 MB, < 50 ms/query.
 - Text embedded = `repo/path` + `symbol` + chunk text, truncated to the model's max tokens.
 
 ### D10. Fusion and ranking (phases 4, 7)

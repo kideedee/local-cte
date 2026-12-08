@@ -4,7 +4,7 @@ tree-sitter for code (code.py), headings for markdown, one chunk per operation f
 otherwise (fallback.py, also when a specific chunker declines the file)."""
 from ... import config
 from . import code, markdown, openapi, fallback
-from .fallback import Chunk
+from .base import Chunk
 
 
 def chunk_file(rel: str, lang: str, kind: str, text: str) -> list[Chunk]:

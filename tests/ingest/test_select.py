@@ -1,11 +1,14 @@
 import os, subprocess
 import pytest
-from context_engine.ingest import walk
+from context_engine import config, store
+from context_engine.ingest import sync_repo
 from context_engine.config import MAX_SIZE
 
 
-def test_walk(tmp_path):
-    d = str(tmp_path)
+def test_selection(tmp_path, monkeypatch):
+    monkeypatch.setattr(config, "HOME", tmp_path)
+    monkeypatch.setattr(config, "DB", tmp_path / "t.db")
+    d = str(tmp_path / "r")
     files = {
         "src/A.java": "class A {}", "package-lock.json": "{}", "node_modules/x/i.js": "1", "dist/o.yaml": "a: 1",
         "dist/openapi.yaml": "openapi: 3", "lib/app.min.js": "x", "api.pb.go": "package x",
@@ -22,8 +25,10 @@ def test_walk(tmp_path):
     os.makedirs(nested)
     subprocess.run(["git", "init", "-q", nested], check=True)
     open(os.path.join(nested, "N.java"), "w").write("class N {}")
-    got = {rel for rel, _ in walk(d)}
+    db = store.connect()
+    sync_repo(db, "r", d)
+    got = set(store.repo_files(db, "r"))
     want = {"src/A.java", "dist/openapi.yaml", "keep.go", "ok_size.txt", "docs/a.md", "late_hdr.txt", ".context-engine.toml"}
     assert got == want, got ^ want
     with pytest.raises(RuntimeError, match="^path not found$"):
-        list(walk(d + "/missing"))
+        sync_repo(db, "m", d + "/missing")

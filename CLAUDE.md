@@ -6,16 +6,16 @@ src/context_engine/
   config.py     settings + all named constants
   cli.py        command line
   text.py       fold / parts / idents: text analysis shared by ingest and retrieve
-  embedding.py  (phase 4) local embedding model, shared by ingest and retrieve
-  sources/      file, path and git I/O
+  embedding.py  (phase 4, planned) local embedding model, shared by ingest and retrieve
+  sources/      file, path and git I/O: files.py (read, stat, lock), git.py, paths.py (glob, language/kind)
   store/        SQLite: connection, schema, one file per table
-  ingest/       sources -> rows: selection policy, pipeline, chunk/, extract/, sync, graph
-  retrieve/     query -> results: lexical, localise, semantic, fusion, rerank, assemble
+  ingest/       sources -> rows: select.py, chunk/, sync.py; later extract/, embedding queue, graph
+  retrieve/     query -> results: lexical.py, localise.py; later semantic, fusion, rerank, assemble
   server/       daemon + MCP tools
 ```
 - Dependency direction: `server` -> `ingest` / `retrieve` -> `store` / `sources` / `text` / `embedding` -> `config`. `ingest` and `retrieve` never import each other; nothing below `server` imports `server`.
 - One file per concept, not per function: split a file only when it passes ~200 lines or takes a second responsibility. Each package re-exports its public functions in `__init__.py`; callers use `from .. import store` / `store.fn(...)`.
-- Files that only hold a docstring are placeholders for a later phase (see `openspec/changes/local-context-engine/design.md`). Replace the docstring with code when that phase starts.
+- Create a module only when the phase that needs it starts; no docstring-only placeholder files. Planned modules are listed in the layout above and in `openspec/changes/local-context-engine/design.md`.
 
 ## Store
 - `import sqlite3` and SQL strings only inside `store/`; `store/connection.py` opens the connection (WAL PRAGMAs) and ensures the schema.
@@ -32,14 +32,14 @@ src/context_engine/
 - `text.py`: `fold` (strip diacritics + lowercase), `parts` (split camelCase/snake_case), `idents` (sub-words of compound identifiers for the FTS `idents` column). Ingest and retrieve must both use it, never reimplement. Imports only `config`.
 
 ## Config
-- Settings and all named constants live in `config.py`; callers use `from . import config` / `config.X`. Exceptions: `store/schema.py` SCHEMA/SCHEMA_VERSION, `ingest/pipeline.py` STATE.
-- Check: `grep -rnE "^_?[A-Z][A-Z_0-9]* *=" src --exclude=config.py` must only show `store/schema.py` and `ingest/pipeline.py`.
+- Settings and all named constants live in `config.py`; callers use `from . import config` / `config.X`. Exceptions: `store/schema.py` SCHEMA/SCHEMA_VERSION, `ingest/sync.py` STATE.
+- Check: `grep -rnE "^_?[A-Z][A-Z_0-9]* *=" src --exclude=config.py` must only show `store/schema.py` and `ingest/sync.py`.
 
 ## Ingest
-- All indexing logic lives in `ingest/`: file selection policy in `select.py`, indexing + `STATE` in `pipeline.py`, chunkers in `chunk/`, document extractors in `extract/`. Raw file operations come from `sources/`.
+- All indexing logic lives in `ingest/`: file selection policy in `select.py`, chunkers in `chunk/` (shared `Chunk` type in `chunk/base.py`), indexing one file, incremental sync, full rebuild and `STATE` in `sync.py`; later document extractors in `extract/`. Raw file operations come from `sources/`.
 
 ## Retrieve
-- Query side lives in `retrieve/`: one module per retriever (`lexical.py`, later `semantic.py`), plus `localise.py`, `fusion.py`, `rerank.py`, `assemble.py`.
+- Query side lives in `retrieve/`: one module per retriever (`lexical.py`, later `semantic.py`), plus `localise.py`; later `fusion.py`, `rerank.py`, `assemble.py`.
 
 ## Server
 - `server/daemon.py`: port check, logging, uvicorn, HTTP app lifespan, starting the background indexer thread.

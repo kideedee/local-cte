@@ -2,10 +2,10 @@
 
 
 def insert_chunks(db, file_id, path_words, chunks) -> None:
-    """chunks: (start_line, end_line, kind, symbol, body, idents) tuples; one chunks row + one FTS row each (caller commits)."""
-    for a, b, kind, sym, body, ids in chunks:
-        cid = db.execute("INSERT INTO chunks(file_id,start_line,end_line,kind,symbol) VALUES(?,?,?,?,?)",
-                         (file_id, a, b, kind, sym)).lastrowid
+    """chunks: (start_line, end_line, kind, symbol, body, idents, hash) tuples; one chunks row + one FTS row each (caller commits)."""
+    for a, b, kind, sym, body, ids, h in chunks:
+        cid = db.execute("INSERT INTO chunks(file_id,start_line,end_line,kind,symbol,hash) VALUES(?,?,?,?,?,?)",
+                         (file_id, a, b, kind, sym, h)).lastrowid
         db.execute("INSERT INTO chunks_fts(rowid,path,body,idents) VALUES(?,?,?,?)", (cid, path_words, body, ids))
 
 

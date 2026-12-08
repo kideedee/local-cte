@@ -25,6 +25,14 @@ The repository SHALL include `eval/gold.example.jsonl` with at least 5 example l
 ### Requirement: Baseline runner for plain Claude Code
 The system SHALL run each gold query through `claude -p` with a fixed prompt asking for up to 10 relevant file paths, one per line, most relevant first; using `--model <sonnet|opus>`, `--max-turns 20`, `--output-format json`, `--strict-mcp-config` with an empty MCP config, working directory = corpus root, and a 300-second timeout per run. Each query SHALL run 3 times per model.
 
+#### Scenario: Successful run recorded
+- **WHEN** a run finishes within 300 s
+- **THEN** one line is appended to the results file containing query id, model, run number, the raw JSON output, wall-clock duration and exit code
+
+#### Scenario: Timeout or CLI failure
+- **WHEN** a run exceeds 300 s or exits non-zero
+- **THEN** the line is recorded with `error` set to `timeout` or the exit code and stderr tail, the run is not retried, and scoring treats it as recall 0
+
 ### Requirement: Quick gate baseline
 The baseline and engine runners SHALL support a quick mode over a fixed subset of 10 gold queries (`QUICK` in `eval/gold.py`: one per `lang` × `kind` combination plus one extra vi/code), run with Sonnet only, 1 run per query, written to `eval/results/baseline-quick.jsonl`. Quick mode is the default of `run_baseline.py`; the full baseline (all queries × sonnet, opus × 3 runs) runs only with `--full`, on explicit operator request. Phase gates compare against the quick baseline. Every gate SHALL use the Sonnet model for all Claude runs (plain and with the engine MCP server via `--mcp`); Opus is used only in the full baseline.
 
@@ -35,14 +43,6 @@ The baseline and engine runners SHALL support a quick mode over a fixed subset o
 #### Scenario: Quick id missing from gold
 - **WHEN** a QUICK id does not exist in the gold file
 - **THEN** loading fails with a message listing the missing ids
-
-#### Scenario: Successful run recorded
-- **WHEN** a run finishes within 300 s
-- **THEN** one line is appended to the results file containing query id, model, run number, the raw JSON output, wall-clock duration and exit code
-
-#### Scenario: Timeout or CLI failure
-- **WHEN** a run exceeds 300 s or exits non-zero
-- **THEN** the line is recorded with `error` set to `timeout` or the exit code and stderr tail, the run is not retried, and scoring treats it as recall 0
 
 ### Requirement: Batched, resumable execution
 The baseline runner SHALL process queries in batches of 20. After each batch it MUST print completed runs, error count, and summed input tokens, output tokens and estimated cost, then wait for the operator to press Enter to continue or `q` to stop. On restart with the same results file, runs whose (id, model, run) already exist MUST be skipped.

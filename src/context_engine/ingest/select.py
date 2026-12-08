@@ -1,7 +1,7 @@
 """File selection policy (design D5): which files of a repo get indexed.
 
 git file list, minus built-in excludes and generated files, plus per-repo include/exclude overrides
-from `.context-engine.toml`; yields (path, text) for every indexable file."""
+from `.context-engine.toml`."""
 import os
 from .. import config, sources
 
@@ -23,12 +23,3 @@ def read_if_indexable(root: str, rel: str, include, exclude) -> str | None:
         return None
     return text
 
-
-def walk(root: str):
-    """Yield (rel, text) for indexable sources. Raises RuntimeError if root is not a git working tree."""
-    rels = sources.list_files(root)
-    include, exclude = overrides(root)
-    for rel in rels:
-        text = read_if_indexable(root, rel, include, exclude)
-        if text is not None:
-            yield rel, text

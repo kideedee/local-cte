@@ -1,3 +1,127 @@
-"""(Phase 3, design D8) Incremental updates: stat polling, sha1 check, per-file transactions, crash-safe resume.
+"""Incremental updates (design D8): poll each repo's file list + stat, re-hash changed files, one transaction per file.
 
-Placeholder: no code until phase 3 starts."""
+`poll_forever` is run by the server's indexer thread; the first pass is also the initial index, and after a crash it
+resumes where it stopped because every file is committed on its own. `index_all` (CLI `reindex`) is the same sync with
+the repo's rows dropped first. STATE (indexing flag + per-repo errors) is read by the MCP tools to report index status."""
+import hashlib, logging, os, re, time
+from .. import config, sources, store
+from ..text import parts, idents
+from .chunk import chunk_file
+from .select import overrides, read_if_indexable
+
+STATE = {"indexing": False, "errors": {}}  # errors: repo name -> message
+
+
+def index_file(db, name: str, rel: str, text: str, size: int, mtime: int, now: str) -> None:
+    """Insert one file with its chunks (caller commits). size/mtime must be the stat taken BEFORE reading text,
+    so a write racing the read leaves a newer stat on disk and the next poll re-indexes the file."""
+    lang, kind = sources.file_meta(rel)
+    pw = " ".join(rel.replace("/", " ").replace(".", " ").split() + [p for w in re.findall(r"[^\W\d_]\w*", rel) for p in parts(w)])
+    fid = store.insert_file(db, name, rel, size, mtime, sha1(text), lang, kind, now)
+    store.insert_chunks(db, fid, pw, [(c.start, c.end, c.kind, c.symbol, c.text, idents(f"{c.text} {c.symbol or ''}"), chunk_hash(name, rel, c.symbol, c.text))
+                                      for c in chunk_file(rel, lang, kind, text)])
+
+
+def chunk_hash(repo: str, rel: str, symbol: str | None, text: str) -> str:
+    """sha1 of the text phase 4 embeds (design D9): `repo/path` + symbol + chunk text. Phase 4 prefixes model_id for its cache key."""
+    return sha1(f"{repo}/{rel}\n{symbol or ''}\n{text}")
+
+
+def sha1(text: str) -> str:
+    return hashlib.sha1(text.encode()).hexdigest()
+
+log = logging.getLogger("context_engine")
+_skipped: dict = {}  # (repo, rel) -> (size, mtime_ns) of files select rejected, so polls don't re-read them
+_rules: dict = {}  # repo -> (include, exclude) seen on the last pass; a change re-checks every file once
+
+
+def sync_repo(db, name: str, root: str, full: bool = False) -> int:
+    """Bring one repo's rows in line with its working tree; returns number of files added/changed/deleted.
+    full=True drops the repo's rows first (rebuild). Raises RuntimeError (path not found / not git) before touching rows."""
+    rels = sources.list_files(root)
+    rules = overrides(root)
+    include, exclude = rules
+    # unknown or changed include/exclude: stat shortcuts can't be trusted, re-check every file (also once per daemon start)
+    recheck = full or _rules.get(name) != rules
+    if recheck:
+        for k in [k for k in _skipped if k[0] == name]:
+            del _skipped[k]
+    if full:
+        store.delete_repo(db, name)
+    known = store.repo_files(db, name)
+    now = time.strftime("%Y-%m-%dT%H:%M:%S")
+    changed, present = 0, set()
+    for rel in rels:
+        try:
+            size, mtime = sources.file_stat(os.path.join(root, rel))  # before reading: see index_file
+        except OSError:  # tracked but deleted, or dangling symlink
+            continue
+        present.add(rel)
+        row = known.get(rel)
+        if not recheck and row and row[1:3] == (size, mtime):
+            continue
+        if not recheck and not row and _skipped.get((name, rel)) == (size, mtime):
+            continue
+        text = read_if_indexable(root, rel, include, exclude)
+        if text is None:
+            if row:
+                store.delete_file(db, row[0]); db.commit(); changed += 1
+            _skipped[(name, rel)] = (size, mtime)
+            continue
+        _skipped.pop((name, rel), None)
+        if row and row[3] == sha1(text):
+            store.touch_file(db, row[0], size, mtime)
+        else:
+            if row:
+                store.delete_file(db, row[0])
+            index_file(db, name, rel, text, size, mtime, now)
+            changed += 1
+        db.commit()
+    for rel, row in known.items():
+        if rel not in present:
+            store.delete_file(db, row[0]); db.commit(); changed += 1
+    _rules[name] = rules
+    if changed or store.last_scan(db, name) is None:
+        store.set_scan_time(db, name, now)
+        db.commit()
+    return changed
+
+
+def sync_all(db, only: str | None = None, full: bool = False) -> None:
+    """One pass over registered repos (or just `only`); errors are recorded per repo, other repos continue."""
+    for r in config.load()["repos"]:
+        if only and r["name"] != only:
+            continue
+        try:
+            sync_repo(db, r["name"], r["path"], full)
+            STATE["errors"].pop(r["name"], None)
+        except RuntimeError as e:  # keep existing rows, report in index_status
+            STATE["errors"][r["name"]] = str(e)
+        except Exception:
+            log.exception("sync failed: %s", r["name"])
+            STATE["errors"][r["name"]] = "internal error, see daemon.log"
+
+
+def index_all(only: str | None = None) -> None:
+    """Full rebuild of registered repos (CLI `reindex`); caller holds the index lock."""
+    db = store.connect()
+    try:
+        sync_all(db, only, full=True)
+    finally:
+        db.close()
+
+
+def poll_forever(interval: float = config.POLL_SECONDS) -> None:
+    db = store.connect()
+    STATE["indexing"] = True  # until the first pass that ran = initial index
+    while True:
+        try:
+            with sources.index_lock() as got:
+                if got:
+                    sync_all(db)
+                    STATE["indexing"] = False
+                else:
+                    log.debug("index lock held elsewhere, skipping pass")
+        except Exception:
+            log.exception("poll failed")
+        time.sleep(interval)

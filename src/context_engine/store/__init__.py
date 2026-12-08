@@ -5,5 +5,5 @@ One DB (WAL) holds every repo. One file per table group, all functions re-export
 the caller owns the transaction."""
 from .connection import connect
 from .repos import delete_repo, set_scan_time, last_scan, last_scan_any, repo_stats
-from .files import insert_file, file_count
+from .files import insert_file, file_count, repo_files, delete_file, touch_file
 from .chunks import insert_chunks, fts_search

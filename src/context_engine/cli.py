@@ -41,7 +41,10 @@ def main() -> None:
                 sys.exit("give a repo name or --all")
             from . import ingest
             t = time.time()
-            ingest.index_all(args.repo)
+            with sources.index_lock(config.LOCK_WAIT) as got:
+                if not got:
+                    sys.exit("indexer is busy (daemon initial index in progress), try again later")
+                ingest.index_all(args.repo)
             print(f"reindexed in {time.time() - t:.1f}s", {k: v for k, v in ingest.STATE["errors"].items()} or "")
         else:  # status
             from . import store

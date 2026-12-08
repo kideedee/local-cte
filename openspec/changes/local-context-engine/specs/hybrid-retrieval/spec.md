@@ -37,6 +37,21 @@ From phase 4, the engine SHALL embed chunks and queries with a locally stored ON
 - **WHEN** some chunks have `embedded = 0`
 - **THEN** search uses vectors that exist and reports `status.semantic = "building"`
 
+### Requirement: Content-addressed embedding cache
+Vectors SHALL be stored in `~/.context-engine/embed-cache.db`, keyed by sha1(model_id + `repo/path` + symbol + chunk text), separate from `index.db`. Only chunks whose key is missing MUST be queued for embedding. Entries unused for more than 30 days MUST be pruned at daemon start.
+
+#### Scenario: Edit one method
+- **WHEN** one method of a file is edited and the file is re-indexed
+- **THEN** only that chunk is queued for embedding
+
+#### Scenario: Branch switch back
+- **WHEN** files change on a branch switch and are restored by switching back
+- **THEN** no chunk is re-embedded
+
+#### Scenario: Schema rebuild
+- **WHEN** `index.db` is rebuilt after a schema version bump
+- **THEN** existing cached vectors are reused and no chunk with a cached key is embedded again
+
 ### Requirement: Rank fusion
 Result lists (lexical top-100, semantic top-100, symbol matches top-50 when available) SHALL be fused by Reciprocal Rank Fusion with k = 60. Each result's `why` MUST list the contributing signals (e.g. `bm25`, `vec`, `symbol:RefundService`, `route:POST /refunds`).
 
