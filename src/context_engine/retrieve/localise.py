@@ -1,32 +1,15 @@
-"""Line localisation: in a whole-file hit, find the 40-line window with the most query-token hits and its snippet."""
+"""Snippet of a chunk hit: up to 3 lines of the chunk that contain the most query tokens."""
 from .. import config, sources
 from ..text import fold
 
 
-def localise(path: str, toks: list[str]) -> tuple[int, int, str]:
-    """40-line window with most distinct token hits (earliest on tie) + up to 3 hit lines."""
+def snippet(path: str, toks: list[str], a: int, b: int) -> str:
+    """Lines a..b (1-based) of the file: the best `SNIPPET_LINES` lines with query-token hits, in file order."""
     text = sources.read_text(path)
     if text is None:
-        return 1, 1, ""
-    lines = text.split("\n")
+        return ""
+    lines = text.split("\n")[a - 1:b]
     want = [t for t in toks if len(t) >= 3]
-    hits = [{t for t in want if t in fold(l)} for l in lines]
-    best, best_s, cnt, nl = (-1, -1), 1, {}, 0  # score = (distinct tokens, hit lines); earliest wins ties
-    for i in range(len(lines)):  # window ending at line i
-        nl += bool(hits[i])
-        for t in hits[i]:
-            cnt[t] = cnt.get(t, 0) + 1
-        o = i - config.WINDOW
-        if o >= 0:
-            nl -= bool(hits[o])
-            for t in hits[o]:
-                cnt[t] -= 1
-                if not cnt[t]:
-                    del cnt[t]
-        if (i >= config.WINDOW - 1 or i == len(lines) - 1) and (len(cnt), nl) > best:
-            best, best_s = (len(cnt), nl), max(0, i - config.WINDOW + 1) + 1
-    start = best_s
-    end = min(len(lines), start + config.WINDOW - 1)
-    top = sorted(range(start - 1, end), key=lambda i: (-len(hits[i]), i))[:3]
-    snip = "\n".join(f"{i + 1}: {lines[i].strip()[:200]}" for i in sorted(top) if hits[i])
-    return start, end, snip
+    hits = [sum(t in fold(l) for t in want) for l in lines]
+    top = sorted((i for i in range(len(lines)) if hits[i]), key=lambda i: (-hits[i], i))[:config.SNIPPET_LINES]
+    return "\n".join(f"{a + i}: {lines[i].strip()[:200]}" for i in sorted(top))

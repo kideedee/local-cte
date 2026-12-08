@@ -32,13 +32,13 @@
 
 ## 2. Phase 2 — Parsing and chunking
 
-- [ ] 2.1 Add `tree-sitter`, `tree-sitter-language-pack`, `pyyaml`; extension→language map limited to languages found by inventory (0.2) plus md/yaml/json
-- [ ] 2.2 AST chunker (cAST-style, 150-line cap, sibling merge, symbol names) with self-check on a fixture file per language present
-- [ ] 2.3 Fallback 60/10 window chunker; parse-error ratio check
-- [ ] 2.4 Markdown heading chunker with heading path
-- [ ] 2.5 OpenAPI per-operation chunker (yaml/json, line ranges, kind=api, invalid file → fallback + warning)
-- [ ] 2.6 Replace whole-file units with chunks in the store and lexical query; result grouping by file (≤3 chunks/file); bump schema_version
-- [ ] 2.7 GATE: manual boundary check of 30 random chunks (≥28 correct) + engine Recall@10 ≥ phase 1 ← (verify: sample list with verdicts saved in eval/results)
+- [x] 2.1 Add `tree-sitter`, `tree-sitter-language-pack`, `pyyaml`; extension→language map limited to languages found by inventory (0.2) plus md/yaml/json
+- [x] 2.2 AST chunker (cAST-style, 150-line cap, sibling merge, symbol names) with self-check on a fixture file per language present
+- [x] 2.3 Fallback 60/10 window chunker; parse-error ratio check
+- [x] 2.4 Markdown heading chunker with heading path
+- [x] 2.5 OpenAPI per-operation chunker (yaml/json, line ranges, kind=api, invalid file → fallback + warning)
+- [x] 2.6 Replace whole-file units with chunks in the store and lexical query; result grouping by file (≤3 chunks/file); bump schema_version
+- [x] 2.7 GATE: manual boundary check of 30 random chunks (≥28 correct) + engine Recall@10 ≥ phase 1 ← (verify: sample list with verdicts saved in eval/results)
 
 ## 3. Phase 3 — Incremental updates
 

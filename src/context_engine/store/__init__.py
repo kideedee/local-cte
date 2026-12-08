@@ -6,4 +6,4 @@ the caller owns the transaction."""
 from .connection import connect
 from .repos import delete_repo, set_scan_time, last_scan, last_scan_any, repo_stats
 from .files import insert_file, file_count
-from .chunks import fts_search
+from .chunks import insert_chunks, fts_search

@@ -5,6 +5,7 @@ import logging, os, re, time
 from .. import config, sources, store
 from ..text import parts, idents
 from .select import walk
+from .chunk import chunk_file
 
 STATE = {"indexing": False, "errors": {}}  # errors: repo name -> message
 log = logging.getLogger("context_engine")
@@ -21,7 +22,9 @@ def index_repo(db, name: str, root: str) -> int:
         lang, kind = sources.file_meta(rel)
         size, mtime = sources.file_stat(os.path.join(root, rel))
         pw = " ".join(rel.replace("/", " ").replace(".", " ").split() + [p for w in re.findall(r"[^\W\d_]\w*", rel) for p in parts(w)])
-        store.insert_file(db, name, rel, size, mtime, lang, kind, now, text.count("\n") + 1, pw, text, idents(text))
+        fid = store.insert_file(db, name, rel, size, mtime, lang, kind, now)
+        store.insert_chunks(db, fid, pw, [(c.start, c.end, c.kind, c.symbol, c.text, idents(f"{c.text} {c.symbol or ''}"))
+                                          for c in chunk_file(rel, lang, kind, text)])
         n += 1
         if n % 200 == 0:
             db.commit()

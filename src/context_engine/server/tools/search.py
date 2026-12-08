@@ -20,7 +20,7 @@ def search(
     kind: Literal["code", "doc", "api"] | None = None,
     k: int = 10,
 ) -> dict:
-    """Search all indexed repos; returns ranked {repo, path, start_line, end_line, kind, score, why, snippet}."""
+    """Search all indexed repos; returns ranked chunks {repo, path, start_line, end_line, symbol, kind, score, why, snippet}, grouped by file (<=3 chunks per file)."""
     known = {r["name"]: r["path"] for r in config.load()["repos"]}
     if not query.strip() and not any(x.strip() for x in keywords or []):
         raise ToolError("query and keywords are both empty: provide at least one")

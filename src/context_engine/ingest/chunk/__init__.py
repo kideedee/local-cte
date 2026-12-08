@@ -1,3 +1,19 @@
-"""Package ingest.chunk (phase 2, design D7): split a file into chunks, choosing the chunker by language / kind.
+"""Package ingest.chunk (design D7): split a file into chunks, choosing the chunker by language.
 
-Placeholder: no code until phase 2 starts."""
+tree-sitter for code (code.py), headings for markdown, one chunk per operation for OpenAPI, 60/10 line windows
+otherwise (fallback.py, also when a specific chunker declines the file)."""
+from ... import config
+from . import code, markdown, openapi, fallback
+from .fallback import Chunk
+
+
+def chunk_file(rel: str, lang: str, kind: str, text: str) -> list[Chunk]:
+    """Chunks of one file; never empty (an empty file yields one empty chunk so its path stays searchable)."""
+    out = None
+    if lang in config.TS_LANGS:
+        out = code.chunk(text, config.TS_LANGS[lang], kind)
+    elif lang == "markdown":
+        out = markdown.chunk(text, kind)
+    elif lang in ("yaml", "json"):
+        out = openapi.chunk(rel, text, lang)
+    return out or fallback.chunk(text, kind)

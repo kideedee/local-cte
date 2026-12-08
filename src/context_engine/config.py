@@ -18,7 +18,16 @@ BUILTIN_EXCLUDE = ["**/node_modules/**", "**/vendor/**", "**/dist/**", "**/build
                    "pnpm-lock.yaml", "go.sum", "poetry.lock", "uv.lock", "Cargo.lock", "*.pb.go", "*_pb2.py", "*.g.dart",
                    "*.generated.*", "*.snap", "*.svg", "*.ipynb"]
 GENERATED = re.compile(r"(?i)(code generated|do not edit|@generated|auto-generated)")
-WINDOW = 40
+CHUNK_MAX = 150  # max lines of a code / markdown chunk (design D7)
+WIN, OVERLAP = 60, 10  # fallback line windows
+ERR_RATIO = 0.3  # parse-error line share above which tree-sitter output is discarded
+TS_LANGS = {"java": "java"}  # file lang -> tree-sitter grammar; only languages found by eval/inventory.py (inventory-complaint.md)
+HTTP_METHODS = {"get", "put", "post", "delete", "patch", "head", "options", "trace"}
+CANDIDATES = 100  # chunk hits fetched from FTS before grouping by file
+FILE_CHUNKS = 3  # max chunks returned per file
+SNIPPET_LINES = 3
+MD_HEADING = re.compile(r"^(#{1,3})[ \t]+(.+?)[ \t#]*$")  # H1-H3
+OPENAPI_HINT = re.compile(r"""^\s*\{?\s*["']?(openapi|swagger)["']?\s*:""", re.M)  # cheap pre-check before yaml parse
 DOC_EXT = {".md", ".txt", ".rst", ".adoc"}
 LANGS = {".java": "java", ".py": "python", ".js": "javascript", ".ts": "typescript", ".tsx": "typescript", ".go": "go",
          ".kt": "kotlin", ".xml": "xml", ".yaml": "yaml", ".yml": "yaml", ".json": "json", ".md": "markdown",
