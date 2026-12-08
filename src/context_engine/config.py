@@ -1,6 +1,6 @@
 """Settings and every named constant of the engine.
 
-Paths under the home dir (~/.context-engine, override with CONTEXT_ENGINE_HOME), port, file-selection
+Paths under the home dir (~/.context-engine, override with CONTEXT_ENGINE_HOME) and the model dir (./models), port, file-selection
 constants (size limit, built-in excludes, generated-file marker), language map, identifier-split regex,
 and reading/writing config.toml (port + [[repos]] name/path registry)."""
 import json, os, re, tomllib
@@ -9,6 +9,10 @@ from pathlib import Path
 HOME = Path(os.environ.get("CONTEXT_ENGINE_HOME", "~/.context-engine")).expanduser()
 CONFIG = HOME / "config.toml"
 DB = HOME / "index.db"
+CACHE_DB = HOME / "embed-cache.db"  # content-addressed vectors; survives index.db rebuilds (design D9)
+# embedding models live in the project's ./models (git-ignored), override with CONTEXT_ENGINE_MODELS
+# shortcut: resolved from the source tree, so a `uv tool install` (phase 8) must set CONTEXT_ENGINE_MODELS or move this
+MODELS_DIR = Path(os.environ.get("CONTEXT_ENGINE_MODELS") or Path(__file__).resolve().parents[2] / "models").expanduser()
 LOG = HOME / "daemon.log"
 HOST = "127.0.0.1"  # not configurable: loopback only
 DEFAULT_PORT = 6700
@@ -30,23 +34,51 @@ HTTP_METHODS = {"get", "put", "post", "delete", "patch", "head", "options", "tra
 CANDIDATES = 100  # chunk hits fetched from FTS before grouping by file
 FILE_CHUNKS = 3  # max chunks returned per file
 SNIPPET_LINES = 3
+# Semantic layer (phase 4, design D9). pooling: mean | cls | last; files: what download-models fetches (first = the ONNX graph,
+# external-data files and tokenizer.json follow). licence is the model card's.
+MODEL = "qwen3-embedding-0.6b"  # bake-off winner (eval/results/phase4-bakeoff.md); config.toml `model` / env CONTEXT_ENGINE_MODEL override
+MODEL_SPECS = {
+    "multilingual-e5-small": dict(repo="intfloat/multilingual-e5-small", graph="onnx/model_qint8_avx512_vnni.onnx", tokenizer="onnx/tokenizer.json",
+                                  files=[], pooling="mean", query_prefix="query: ", doc_prefix="passage: ", licence="MIT"),
+    "multilingual-e5-base": dict(repo="intfloat/multilingual-e5-base", graph="onnx/model_qint8_avx512_vnni.onnx", tokenizer="onnx/tokenizer.json",
+                                 files=[], pooling="mean", query_prefix="query: ", doc_prefix="passage: ", licence="MIT"),
+    "bge-m3": dict(repo="BAAI/bge-m3", graph="onnx/model.onnx", tokenizer="onnx/tokenizer.json",
+                   files=["onnx/model.onnx_data", "onnx/Constant_7_attr__value"], pooling="cls", query_prefix="", doc_prefix="", licence="MIT"),
+    "qwen3-embedding-0.6b": dict(repo="onnx-community/Qwen3-Embedding-0.6B-ONNX", graph="onnx/model_int8.onnx", tokenizer="tokenizer.json",
+                                 files=[], pooling="last", doc_prefix="", licence="Apache-2.0 (base model Qwen/Qwen3-Embedding-0.6B; the ONNX repo declares none)",
+                                 query_prefix="Instruct: Given a question about a software system, retrieve the code or documentation that answers it\nQuery:"),
+}
+EMBED_MAX_TOKENS = 512  # chunk text is truncated to this many tokens (path + symbol come first)
+EMBED_BATCH = 16  # texts per model call
+EMBED_FLUSH = 64  # texts embedded and committed to the cache together
+KEY_BATCH = 500  # keys per IN (...) query on the cache
+EMBED_POLL_SECONDS = 5
+TOUCH_SECONDS = 3600  # how often the worker refreshes last_used of cached vectors in use
+CACHE_PRUNE_DAYS = 30  # vectors unused this long are dropped at daemon start
+VEC_CANDIDATES = 100  # vector hits taken before fusion
+RRF_K = 60
 MD_HEADING = re.compile(r"^(#{1,3})[ \t]+(.+?)[ \t#]*$")  # H1-H3
 OPENAPI_HINT = re.compile(r"""^\s*\{?\s*["']?(openapi|swagger)["']?\s*:""", re.M)  # cheap pre-check before yaml parse
 DOC_EXT = {".md", ".txt", ".rst", ".adoc"}
 LANGS = {".java": "java", ".py": "python", ".js": "javascript", ".ts": "typescript", ".tsx": "typescript", ".go": "go",
          ".kt": "kotlin", ".xml": "xml", ".yaml": "yaml", ".yml": "yaml", ".json": "json", ".md": "markdown",
          ".sql": "sql", ".properties": "properties", ".sh": "shell", ".gradle": "gradle", ".html": "html"}
+# Vietnamese-only letters (Latin letters with Vietnamese diacritics, đ); words containing one are dropped from indexed/embedded text
+VI_CHAR = re.compile(r"[ăâđêôơưàáảãạằắẳẵặầấẩẫậèéẻẽẹềếểễệìíỉĩịòóỏõọồốổỗộờớởỡợùúủũụừứửữựỳýỷỹỵ]", re.I)
 IDENT_PARTS = re.compile(r"[A-Z]+(?=[A-Z][a-z])|[A-Z]?[a-z]+|[A-Z]+|\d+")
 
 
 def load() -> dict:
     cfg = tomllib.loads(CONFIG.read_text()) if CONFIG.exists() else {}
-    return {"port": int(cfg.get("port", DEFAULT_PORT)), "repos": cfg.get("repos", [])}
+    return {"port": int(cfg.get("port", DEFAULT_PORT)), "repos": cfg.get("repos", []),
+            "model": os.environ.get("CONTEXT_ENGINE_MODEL") or cfg.get("model", MODEL), "device": cfg.get("device", "cpu")}
 
 
 def _save(cfg: dict) -> None:
     HOME.mkdir(parents=True, exist_ok=True)
     out = [f"port = {cfg['port']}\n"]
+    raw = tomllib.loads(CONFIG.read_text()) if CONFIG.exists() else {}
+    out += [f"{k} = {json.dumps(raw[k])}\n" for k in ("model", "device") if k in raw]  # keep user-set keys
     for r in cfg["repos"]:  # json strings are valid TOML basic strings
         out.append(f"\n[[repos]]\nname = {json.dumps(r['name'])}\npath = {json.dumps(r['path'])}\n")
     CONFIG.write_text("".join(out))

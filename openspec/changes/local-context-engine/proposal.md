@@ -1,6 +1,6 @@
 ## Why
 
-Claude Code finds context with grep/glob/read only. That works when the agent knows which identifier to grep, but fails or burns many turns when (a) the query is in Vietnamese while code is in English, (b) the right keyword is unknown ("where is refund handled"), (c) the answer spans several microservice repos (who calls `POST /refunds`), or (d) the knowledge lives in docx/pdf/OpenAPI files that grep cannot read well. Existing engines either call external APIs (vibervn-context-engine uses Voyage AI and is non-commercial licensed; claude-context targets Milvus/Zilliz Cloud) or are proprietary (Augment, Cursor). We need a fully local engine that runs on a CPU-only 32 GB machine.
+Claude Code finds context with grep/glob/read only. That works when the agent knows which identifier to grep, but fails or burns many turns when (a) the query is natural language rather than an identifier, (b) the right keyword is unknown ("where is refund handled"), (c) the answer spans several microservice repos (who calls `POST /refunds`), or (d) the knowledge lives in docx/pdf/OpenAPI files that grep cannot read well. Existing engines either call external APIs (vibervn-context-engine uses Voyage AI and is non-commercial licensed; claude-context targets Milvus/Zilliz Cloud) or are proprietary (Augment, Cursor). We need a fully local engine that runs on a CPU-only 32 GB machine.
 
 ## What Changes
 

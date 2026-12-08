@@ -1,7 +1,8 @@
 import subprocess
 from context_engine import config, store
 from context_engine.ingest import sync_repo
-from context_engine.retrieve.lexical import search, tokens
+from context_engine.retrieve.fusion import search
+from context_engine.retrieve.lexical import tokens
 
 
 def test_tokens():
@@ -26,7 +27,7 @@ def test_index_search_delete(tmp_path, monkeypatch):
     paths = {"repo": str(r)}
     S = lambda q, kw=None, **f: search(db, paths, q, kw, f.get("repos"), None, f.get("g"), f.get("kind"), 10)
     assert [x["path"] for x in S("refund")] == ["Svc.java"]                      # identifier split
-    assert [x["path"] for x in S("hoan tien")] == ["vi.md"]                      # no diacritics
+    assert S("hoan tien") == [] and S("chinh sach") == []  # Vietnamese words are not indexed
     S('NOT "a" OR (b*')                                                          # operators: no FTS error
     hs = S("chargeback")
     assert {x["path"] for x in hs} == {"Svc.java", "notes.txt"}, hs

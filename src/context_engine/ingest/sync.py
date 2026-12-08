@@ -5,7 +5,7 @@ resumes where it stopped because every file is committed on its own. `index_all`
 the repo's rows dropped first. STATE (indexing flag + per-repo errors) is read by the MCP tools to report index status."""
 import hashlib, logging, os, re, time
 from .. import config, sources, store
-from ..text import parts, idents
+from ..text import drop_vi, parts, idents
 from .chunk import chunk_file
 from .select import overrides, read_if_indexable
 
@@ -18,13 +18,21 @@ def index_file(db, name: str, rel: str, text: str, size: int, mtime: int, now: s
     lang, kind = sources.file_meta(rel)
     pw = " ".join(rel.replace("/", " ").replace(".", " ").split() + [p for w in re.findall(r"[^\W\d_]\w*", rel) for p in parts(w)])
     fid = store.insert_file(db, name, rel, size, mtime, sha1(text), lang, kind, now)
-    store.insert_chunks(db, fid, pw, [(c.start, c.end, c.kind, c.symbol, c.text, idents(f"{c.text} {c.symbol or ''}"), chunk_hash(name, rel, c.symbol, c.text))
-                                      for c in chunk_file(rel, lang, kind, text)])
+    rows = []
+    for c in chunk_file(rel, lang, kind, text):
+        body, sym = drop_vi(c.text), drop_vi(c.symbol or "")
+        rows.append((c.start, c.end, c.kind, c.symbol, body, idents(f"{body} {sym}"), chunk_hash(name, rel, c.symbol, c.text)))
+    store.insert_chunks(db, fid, pw, rows)
+
+
+def embed_text(repo: str, rel: str, symbol: str | None, text: str) -> str:
+    """What the embedding model sees (design D9): `repo/path`, symbol, chunk text, without Vietnamese words."""
+    return f"{repo}/{rel}\n{drop_vi(symbol or '')}\n{drop_vi(text)}"
 
 
 def chunk_hash(repo: str, rel: str, symbol: str | None, text: str) -> str:
-    """sha1 of the text phase 4 embeds (design D9): `repo/path` + symbol + chunk text. Phase 4 prefixes model_id for its cache key."""
-    return sha1(f"{repo}/{rel}\n{symbol or ''}\n{text}")
+    """sha1 of the embed text; the vector cache key is embedding.key(model, this hash)."""
+    return sha1(embed_text(repo, rel, symbol, text))
 
 
 def sha1(text: str) -> str:

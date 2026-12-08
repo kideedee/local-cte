@@ -1,13 +1,14 @@
-"""Daemon process: check the port, set up logging, build the HTTP app whose lifespan starts the indexer thread, run uvicorn."""
+"""Daemon process: check the port, set up logging, build the HTTP app whose lifespan starts the indexer and embedder threads, run uvicorn."""
 import logging, socket, threading
 from contextlib import asynccontextmanager
 from .. import config
-from ..ingest import poll_forever
+from ..ingest import poll_forever, embed_forever
 from .mcp_app import mcp
 
 
 def start_indexer() -> None:
     threading.Thread(target=poll_forever, daemon=True, name="indexer").start()
+    threading.Thread(target=embed_forever, daemon=True, name="embedder").start()
 
 
 def build_app():

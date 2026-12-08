@@ -61,3 +61,7 @@ def index_lock(wait: float = 0):
         finally:
             if got:
                 fcntl.flock(f, fcntl.LOCK_UN)
+
+
+def all_exist(paths) -> bool:
+    return all(os.path.isfile(p) for p in paths)

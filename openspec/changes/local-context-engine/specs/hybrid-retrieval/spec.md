@@ -7,9 +7,9 @@ The engine SHALL search an FTS5 index over columns `path`, `body` and `idents` (
 - **WHEN** the query keyword is `refund` and a file defines `getRefundById`
 - **THEN** that file is a lexical candidate
 
-#### Scenario: Vietnamese without diacritics
-- **WHEN** a doc contains "hoàn tiền" and the query is "hoan tien"
-- **THEN** the doc is a lexical candidate
+#### Scenario: Vietnamese words are not indexed
+- **WHEN** a Java file contains `log.error("Lỗi xử lý đơn", e)`
+- **THEN** words with Vietnamese letters ("Lỗi", "xử", "lý", "đơn") are dropped from the indexed and embedded text while `log.error` and `e` stay searchable
 
 #### Scenario: Operator characters in query
 - **WHEN** the query is `NOT "a" OR (b*`

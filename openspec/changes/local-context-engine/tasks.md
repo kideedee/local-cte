@@ -5,7 +5,7 @@
 
 ## 0. Phase 0 — Evaluation harness and baseline
 
-- [x] 0.1 Create `eval/gold.example.jsonl` (≥5 lines covering vi/en/mix and code/doc/api) and `eval/empty-mcp.json` (`{"mcpServers": {}}`)
+- [x] 0.1 Create `eval/gold.example.jsonl` (≥5 English lines covering code/doc/api) and `eval/empty-mcp.json` (`{"mcpServers": {}}`)
 - [x] 0.2 Write `eval/inventory.py`: for a corpus root, list repos, file counts and line counts per language/extension, and detected web frameworks (by manifest deps: pom.xml/build.gradle, package.json, go.mod, requirements/pyproject) — output markdown; used to pick tree-sitter grammars and route extractors
 - [x] 0.3 Write `eval/gold.py` loader + validator (full and `--schema-only` modes) per spec "Gold query set format and validation"
 - [x] 0.4 Write `eval/score.py` (normalisation, hallucination count, Recall@5/10, MRR, line overlap, latency p50/p95, tokens, cost, turns, errors; per model and per lang/kind) with `--selfcheck` asserts ← (verify: selfcheck covers perfect/empty/partial/duplicate/hallucinated/error cases and passes)
@@ -51,12 +51,12 @@
 
 ## 4. Phase 4 — Local semantic layer
 
-- [ ] 4.1 Add `numpy`, `onnxruntime` (and `fastembed` if used); `download-models` command (only networked command); model dir `~/.context-engine/models`
-- [ ] 4.2 Embedding worker: cache `~/.context-engine/embed-cache.db` `vectors(hash, vec, last_used)` keyed by sha1(model_id + chunk embed text); reuse cached vectors, queue only chunks whose hash is missing, batching, int8 quantisation, resume after restart, prune entries unused > 30 days at start; `device = cpu|cuda` config
-- [ ] 4.3 In-RAM matrix load + incremental update; dot-product top-100; semantic status (ready/building/unavailable)
-- [ ] 4.4 RRF fusion (k=60) with `why` signals
-- [ ] 4.5 Bake-off on machine A: multilingual-e5-small, multilingual-e5-base, bge-m3, Qwen3-Embedding-0.6B, Vietnamese_Embedding — throughput, full index time, p95, Recall@10/MRR per lang subset; pick winner per design D9 and record licence
-- [ ] 4.6 GATE: hybrid Recall@10 ≥ phase-2 + 5 points, full embedding ≤ 4 h, p95 ≤ 1.5 s ← (verify: bake-off table and chosen model documented)
+- [x] 4.1 Add `numpy`, `onnxruntime` (and `fastembed` if used); `download-models` command (only networked command); model dir `./models` in the project (git-ignored; override `CONTEXT_ENGINE_MODELS`)
+- [x] 4.2 Embedding worker: cache `~/.context-engine/embed-cache.db` `vectors(hash, vec, last_used)` keyed by sha1(model_id + chunk embed text); reuse cached vectors, queue only chunks whose hash is missing, batching, int8 quantisation, resume after restart, prune entries unused > 30 days at start; `device = cpu|cuda` config
+- [x] 4.3 In-RAM matrix load + incremental update; dot-product top-100; semantic status (ready/building/unavailable)
+- [x] 4.4 RRF fusion (k=60) with `why` signals
+- [x] 4.5 Bake-off on machine A: multilingual-e5-small, multilingual-e5-base, bge-m3, Qwen3-Embedding-0.6B (Vietnamese_Embedding was also run, then dropped with the Vietnamese scope) — throughput, full index time, p95, Recall@10/MRR per lang subset; pick winner per design D9 and record licence
+- [x] 4.6 GATE: hybrid Recall@10 ≥ phase-2 + 5 points, full embedding ≤ 4 h, p95 ≤ 1.5 s ← (verify: bake-off table and chosen model documented)
 
 ## 5. Phase 5 — Code graph and cross-service relations
 

@@ -12,6 +12,12 @@ def _parser(grammar: str) -> ts.Parser:
     return ts.Parser(pack.get_language(grammar))
 
 
+def prefetch() -> None:
+    """Load every configured grammar once; tree-sitter-language-pack downloads a missing one on first use (cached afterwards)."""
+    for g in config.TS_LANGS.values():
+        _parser(g)
+
+
 def _rows(n) -> tuple[int, int]:
     e = n.end_point.row - (1 if n.end_point.column == 0 and n.end_point.row > n.start_point.row else 0)
     return n.start_point.row, e

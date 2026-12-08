@@ -1,4 +1,4 @@
-from context_engine.text import fold, parts, idents
+from context_engine.text import drop_vi, fold, parts, idents
 
 
 def test_parts():
@@ -7,7 +7,11 @@ def test_parts():
 
 
 def test_fold():
-    assert fold("Hoàn tiền Đơn") == "hoan tien don"
+    assert fold("Café Über") == "cafe uber"
+
+
+def test_drop_vi_keeps_code():
+    assert drop_vi('log.error("Lỗi đơn", e); // kiểm tra unlockOrder') == 'log.error(" ", e); //  tra unlockOrder'
 
 
 def test_idents():

@@ -1,7 +1,7 @@
 ## Context
 
 - Repo state: `uv` skeleton, Python 3.14.3 (`requires-python >=3.14`), no dependencies, no tests.
-- Corpus: many microservice repos, >1M lines total, mixed languages; plus md, docx, pdf, OpenAPI. Queries in Vietnamese, English or mixed.
+- Corpus: many microservice repos, >1M lines total, mixed languages; plus md, docx, pdf, OpenAPI. Queries in English; Vietnamese words in code (comments, strings) are dropped at indexing (scope decision 2026-12-09).
 - Target machines: (A) CPU only, ≥32 GB RAM — primary; (B) CPU + 16 GB GPU — same code, different ONNX execution provider.
 - Runtime must not call external APIs. Models are downloaded once at install.
 - Licences allowed: MIT / Apache-2.0 / BSD. Non-commercial (NC) and custom-terms model licences are excluded.
@@ -14,7 +14,7 @@ Convention used below: **[F]** fact verified, **[A]** assumption to be measured.
 
 **Goals:**
 - Return ranked `{repo, path, start_line, end_line, kind, score, why[], snippet}` for natural-language queries across all registered repos.
-- Fill the gaps grep cannot: cross-language (VI→EN) queries, unknown keywords, cross-service relations, binary docs.
+- Fill the gaps grep cannot: natural-language queries, unknown keywords, cross-service relations, binary docs.
 - Run within machine A: query p95 ≤ 1.5 s (rerank off), daemon RSS ≤ 4 GB.
 - Every layer justified by gold-set measurement against the previous phase.
 
@@ -89,8 +89,8 @@ CLI `context-engine repo add <path> [--name]` appends to it. Repo name defaults 
 
 ### D9. Semantic layer (phase 4)
 - Runtime: onnxruntime (CPU EP default; CUDA EP when `device = "cuda"` and onnxruntime-gpu installed). fastembed used where it ships the model.
-- Candidates (all MIT/Apache) [F: HF model cards]: multilingual-e5-small (118M, ONNX int8 available), multilingual-e5-base (278M, ONNX int8 available), bge-m3 (567M, ONNX fp32), Qwen3-Embedding-0.6B (596M, fastembed quantized), AITeamVN/Vietnamese_Embedding (568M, ONNX fp32). Excluded: jina-code-embeddings (CC-BY-NC), embeddinggemma (Gemma terms).
-- Bake-off on machine A: index throughput (chunks/s), full-corpus index time, query latency, gold-set Recall@10/MRR by language subset (vi/en/mix). Winner = best Recall@10 among models whose full-corpus index time ≤ 4 h; ties → smaller model.
+- Candidates (all MIT/Apache) [F: HF model cards]: multilingual-e5-small (118M, ONNX int8 available), multilingual-e5-base (278M, ONNX int8 available), bge-m3 (567M, ONNX fp32), Qwen3-Embedding-0.6B (596M, fastembed quantized). Excluded: AITeamVN/Vietnamese_Embedding (Vietnamese out of scope since 2026-12-09), jina-code-embeddings (CC-BY-NC), embeddinggemma (Gemma terms).
+- Bake-off on machine A: index throughput (chunks/s), full-corpus index time, query latency, gold-set Recall@10/MRR by kind subset (code/doc/api). Winner = best Recall@10 among models whose full-corpus index time ≤ 4 h; ties → smaller model.
 - Vectors: int8-quantised, kept in a content-addressed cache, separate file `~/.context-engine/embed-cache.db`, table `vectors(hash TEXT PRIMARY KEY, vec BLOB, last_used TEXT)`, key = sha1(model_id + embed text) (chunks.hash is the sha1 of the embed text; phase 4 prefixes model_id). The cache survives index.db schema rebuilds and reindex. On file change: re-chunk, reuse vectors whose hash exists, queue only new hashes; prune entries with last_used > 30 days old at daemon start. A rename re-embeds because the path is part of the embed text (accepted). Same idea as Cursor / Continue content-hash caching. Vectors are loaded into one numpy matrix at start; brute-force dot product. [A] ≤150k chunks × 1024 dims int8 ≈ 150 MB, < 50 ms/query.
 - Text embedded = `repo/path` + `symbol` + chunk text, truncated to the model's max tokens.
 
@@ -117,9 +117,9 @@ CLI `context-engine repo add <path> [--name]` appends to it. Repo name defaults 
 - Internal exception in a tool → logged with traceback to `~/.context-engine/daemon.log`; client gets `ToolError("internal error, see daemon.log")`.
 
 ### D14. Evaluation harness (phase 0)
-- `eval/gold.jsonl`: `{"id","query","lang":"vi|en|mix","kind":"code|doc|api","answers":[{"repo","path","lines":[s,e]?}]}`. Validator rejects: missing fields, duplicate ids, unknown lang/kind, answer paths that do not exist under the corpus root — failing with file line number, no partial scoring.
+- `eval/gold.jsonl`: `{"id","query","lang":"en","kind":"code|doc|api","answers":[{"repo","path","lines":[s,e]?}]}`. Validator rejects: missing fields, duplicate ids, unknown lang/kind, answer paths that do not exist under the corpus root — failing with file line number, no partial scoring.
 - `eval/run_baseline.py`: for each (query, model ∈ {sonnet, opus}, run ∈ 1..3): `claude -p "<fixed prompt>" --model <m> --max-turns 20 --output-format json --strict-mcp-config --mcp-config eval/empty-mcp.json`, cwd = corpus root (parent of all repos), timeout 300 s. Fixed prompt asks for up to 10 relevant file paths, one per line, most relevant first, nothing else. Results appended to `eval/results/<run-name>.jsonl` (one line per run, raw JSON kept) → resumable; existing (id, model, run) are skipped. Runs in batches of 20 queries; after each batch prints counts and summed tokens/cost, then waits for Enter (or `q`).
-- Quick gate mode (default of `run_baseline.py`; `run_engine.py --quick`): 10 fixed gold queries (`QUICK` in `eval/gold.py`, one per lang × kind + one vi/code), Sonnet only, 1 run → `eval/results/baseline-quick.jsonl` (~2 min). Every phase gate compares quick engine/Sonnet+MCP results with this quick baseline. The full baseline (`--full`: all queries × sonnet, opus × 3 runs) runs only when the user asks.
+- Quick gate mode (default of `run_baseline.py`; `run_engine.py --quick`): 10 fixed gold queries (`QUICK` in `eval/gold.py`: 3 api, 4 code, 3 doc), Sonnet only, 1 run → `eval/results/baseline-quick.jsonl` (~2 min). Every phase gate compares quick engine/Sonnet+MCP results with this quick baseline. The full baseline (`--full`: all queries × sonnet, opus × 3 runs) runs only when the user asks.
 - Gate model: every phase gate uses Sonnet for all Claude runs. `run_baseline.py --mcp` runs the same prompt with only the context-engine MCP server (`eval/engine-mcp.json`, `--allowedTools mcp__context-engine`) → `eval/results/sonnet-mcp-quick.jsonl`. In `--mcp` mode the prompt adds one line (`MCP_HINT`) telling Claude to answer `<repo>/<path>`, because `search` returns them as separate fields.
 - `eval/run_engine.py`: calls the engine's search through MCP HTTP for each query (with and without `keywords` if gold provides them) — free and fast; used at every gate.
 - `eval/score.py`: path normalisation (absolute → relative to corpus root; first segment = repo; dedupe, keep first); non-existent paths counted as hallucinations and dropped; metrics per model and per lang/kind subset: file Recall@5, Recall@10, MRR, line-overlap rate (answers with `lines` only), latency p50/p95, mean input/output tokens and cost (from `modelUsage`/`total_cost_usd`; field names confirmed on first real run), error/timeout count (error runs scored as recall 0). Output: markdown table + JSON.

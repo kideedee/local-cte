@@ -23,3 +23,13 @@ def fts_search(db, toks, repos, langs, path_glob, kind, k) -> list:
     if path_glob:  # shortcut: SQLite GLOB, '*' also crosses '/', so '**' == '*'; fine for filtering
         sql += " AND f.path GLOB ?"; args.append(path_glob)
     return db.execute(sql + " ORDER BY s LIMIT ?", args + [k]).fetchall()
+
+
+def chunk_rows(db) -> list:
+    """Every chunk: (id, repo, path, lang, kind, start_line, end_line, symbol, hash)."""
+    return db.execute("SELECT c.id,f.repo,f.path,f.lang,c.kind,c.start_line,c.end_line,c.symbol,c.hash FROM chunks c JOIN files f ON f.id=c.file_id").fetchall()
+
+
+def chunk_sig(db) -> tuple:
+    """(count, max id) of chunks: changes whenever chunks are added or removed (a re-indexed file gets new ids)."""
+    return db.execute("SELECT count(*), coalesce(max(id),0) FROM chunks").fetchone()

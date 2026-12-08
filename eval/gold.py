@@ -2,7 +2,7 @@
 import json, sys, argparse
 from pathlib import Path
 
-LANGS = {"vi", "en", "mix"}
+LANGS = {"en"}  # queries are English only (vi / mix dropped)
 KINDS = {"code", "doc", "api"}
 
 
@@ -41,8 +41,8 @@ def _check(o, seen, corpus):
     return None
 
 
-# quick gate subset: one query per (lang, kind) of gold.jsonl, plus one extra vi/code
-QUICK = {"q001", "q002", "q003", "q004", "q031", "q032", "q033", "q041", "q042", "q045"}
+# quick gate subset: 3 api, 4 code, 3 doc queries of gold.jsonl
+QUICK = {"q031", "q035", "q038", "q003", "q006", "q007", "q011", "q042", "q046", "q049"}
 
 
 def load(path, corpus=None, quick=False):

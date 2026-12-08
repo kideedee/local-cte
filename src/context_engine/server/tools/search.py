@@ -1,9 +1,9 @@
-"""Tool `search`: validate the query and filters, run the lexical retriever, attach index status to the results."""
+"""Tool `search`: validate the query and filters, run the hybrid (BM25 + vector) search, attach index status to the results."""
 from typing import Annotated, Literal
 from pydantic import Field
 from mcp.server.mcpserver.exceptions import ToolError
 from ... import config, store
-from ...retrieve import lexical
+from ...retrieve import fusion, semantic
 from ...ingest import STATE
 from ..mcp_app import mcp, tool_errors
 
@@ -11,9 +11,9 @@ from ..mcp_app import mcp, tool_errors
 @mcp.tool()
 @tool_errors
 def search(
-    query: Annotated[str, Field(description="Natural-language question, any language (Vietnamese or English).")] = "",
+    query: Annotated[str, Field(description="Natural-language question in English (Vietnamese words are not indexed).")] = "",
     keywords: Annotated[list[str] | None, Field(description="Likely English identifiers / terms that code would contain "
-                        "(e.g. for 'hoàn tiền' pass ['refund', 'RefundService']). Greatly improves recall.")] = None,
+                        "(e.g. for 'where are refunds handled' pass ['refund', 'RefundService']). Greatly improves recall.")] = None,
     repos: list[str] | None = None,
     langs: list[str] | None = None,
     path_glob: str | None = None,
@@ -35,9 +35,9 @@ def search(
         raise ToolError(f"path_glob is not a valid glob: {path_glob}")
     db = store.connect()
     try:
-        results = lexical.search(db, known, query, keywords, repos, langs, path_glob, kind, k)
-        last = store.last_scan_any(db)
+        results = fusion.search(db, known, query, keywords, repos, langs, path_glob, kind, k)
+        last, sem = store.last_scan_any(db), semantic.status(db)
     finally:
         db.close()
     return {"results": results, "truncated": False,
-            "status": {"indexing": STATE["indexing"], "stale": bool(STATE["errors"]), "last_indexed_at": last, "semantic": "unavailable"}}
+            "status": {"indexing": STATE["indexing"], "stale": bool(STATE["errors"]), "last_indexed_at": last, "semantic": sem}}

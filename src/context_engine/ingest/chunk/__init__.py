@@ -5,6 +5,7 @@ otherwise (fallback.py, also when a specific chunker declines the file)."""
 from ... import config
 from . import code, markdown, openapi, fallback
 from .base import Chunk
+from .code import prefetch as prefetch_grammars
 
 
 def chunk_file(rel: str, lang: str, kind: str, text: str) -> list[Chunk]:

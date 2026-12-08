@@ -46,3 +46,6 @@ Thumbs.db
 *.swp
 *~
 .vscode/
+
+# Embedding models (download with `context-engine download-models`, ~5 GB)
+/models/

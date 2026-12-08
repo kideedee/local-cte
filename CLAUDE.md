@@ -6,11 +6,11 @@ src/context_engine/
   config.py     settings + all named constants
   cli.py        command line
   text.py       fold / parts / idents: text analysis shared by ingest and retrieve
-  embedding.py  (phase 4, planned) local embedding model, shared by ingest and retrieve
+  embedding.py  local embedding model (ONNX Runtime), shared by ingest and retrieve; only `download` uses the network
   sources/      file, path and git I/O: files.py (read, stat, lock), git.py, paths.py (glob, language/kind)
   store/        SQLite: connection, schema, one file per table
-  ingest/       sources -> rows: select.py, chunk/, sync.py; later extract/, embedding queue, graph
-  retrieve/     query -> results: lexical.py, localise.py; later semantic, fusion, rerank, assemble
+  ingest/       sources -> rows: select.py, chunk/, sync.py, embed.py (vector worker); later extract/, graph
+  retrieve/     query -> results: lexical.py, semantic.py, localise.py, fusion.py; later rerank
   server/       daemon + MCP tools
 ```
 - Dependency direction: `server` -> `ingest` / `retrieve` -> `store` / `sources` / `text` / `embedding` -> `config`. `ingest` and `retrieve` never import each other; nothing below `server` imports `server`.
@@ -19,7 +19,7 @@ src/context_engine/
 
 ## Store
 - `import sqlite3` and SQL strings only inside `store/`; `store/connection.py` opens the connection (WAL PRAGMAs) and ensures the schema.
-- One file per table group: `repos.py` (per-repo rows, scan time, counts), `files.py`, `chunks.py` (chunks + FTS); later `vectors.py`, `graph.py`.
+- One file per table group: `repos.py` (per-repo rows, scan time, counts), `files.py`, `chunks.py` (chunks + FTS), `vectors.py` (embed-cache.db, a second database with its own `CACHE_VERSION`, opened by `connect_cache()`); later `graph.py`.
 - store functions take a connection argument and never commit/close; the caller owns the transaction.
 - Schema lives in `store/schema.py`; any schema change must bump `SCHEMA_VERSION` (derived data, rebuilt on mismatch).
 - Check: `grep -rnE "execute|sqlite3" src --exclude-dir=store` must be empty.
@@ -39,13 +39,13 @@ src/context_engine/
 - All indexing logic lives in `ingest/`: file selection policy in `select.py`, chunkers in `chunk/` (shared `Chunk` type in `chunk/base.py`), indexing one file, incremental sync, full rebuild and `STATE` in `sync.py`; later document extractors in `extract/`. Raw file operations come from `sources/`.
 
 ## Retrieve
-- Query side lives in `retrieve/`: one module per retriever (`lexical.py`, later `semantic.py`), plus `localise.py`; later `fusion.py`, `rerank.py`, `assemble.py`.
+- Query side lives in `retrieve/`: one module per retriever (`lexical.py`, `semantic.py`), plus `localise.py` and `fusion.py` (RRF + grouping by file + snippets; `fusion.search` is what the search tool calls); later `rerank.py`.
 
 ## Server
-- `server/daemon.py`: port check, logging, uvicorn, HTTP app lifespan, starting the background indexer thread.
+- `server/daemon.py`: port check, logging, uvicorn, HTTP app lifespan, starting the background indexer and embedder threads (`ingest.poll_forever`, `ingest.embed_forever`).
 - `server/mcp_app.py` holds the `mcp` server object and `tool_errors`; `server/tools/` has one file per tool (`<name>.py`). A tool only validates input (raise `ToolError` with a clear message), calls other packages and shapes the response: no search/index logic and no SQL.
 - `server/tools/__init__.py` must import every tool module (that is what registers it); import `server` to get `mcp`. `tests/server/test_tools_registered.py` guards this.
-- Check: `grep -rnE "uvicorn|threading" src --exclude-dir=server` must be empty.
+- Check: `grep -rnE "uvicorn|threading\.Thread" src --exclude-dir=server` must be empty (locks guarding lazy model load / the vector matrix are allowed below `server`).
 
 ## Tests
 - `src/` is source only: no selfchecks, tests or `__main__` blocks. Tests live in `tests/`, mirroring the package layout (`tests/sources/`, `tests/ingest/`, `tests/retrieve/`, `tests/server/`, `tests/test_text.py`, ...), run with `uv run pytest`.

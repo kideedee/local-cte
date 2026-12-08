@@ -1,4 +1,4 @@
-"""Command line: `context-engine serve | status | reindex | repo add/remove/list`.
+"""Command line: `context-engine serve | status | reindex | download-models | repo add/remove/list`.
 
 Parses arguments and calls config / store / ingest / server; holds no indexing or search logic."""
 import argparse, sys, time
@@ -10,6 +10,8 @@ def main() -> None:
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("serve")
     sub.add_parser("status")
+    d = sub.add_parser("download-models", help="fetch embedding model(s) + tree-sitter grammars (the only networked command)")
+    d.add_argument("model", nargs="*", help=f"default: configured model; or any of {', '.join(config.MODEL_SPECS)}; or 'all'")
     r = sub.add_parser("reindex")
     r.add_argument("repo", nargs="?")
     r.add_argument("--all", action="store_true")
@@ -24,6 +26,16 @@ def main() -> None:
         if args.cmd == "serve":
             from .server import serve
             serve()
+        elif args.cmd == "download-models":
+            from . import embedding, ingest
+            names = list(config.MODEL_SPECS) if args.model == ["all"] else args.model or [config.load()["model"]]
+            if bad := [n for n in names if n not in config.MODEL_SPECS]:
+                sys.exit(f"unknown model: {', '.join(bad)}")
+            ingest.prefetch_grammars()
+            for n in names:
+                print("downloading", n, "...", flush=True)
+                embedding.download(n)
+            print("done:", ", ".join(names))
         elif args.cmd == "repo":
             if args.sub == "add":
                 print("added", config.add_repo(args.path, args.name))

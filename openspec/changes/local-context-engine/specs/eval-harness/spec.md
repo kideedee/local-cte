@@ -1,7 +1,7 @@
 ## ADDED Requirements
 
 ### Requirement: Gold query set format and validation
-The system SHALL read gold queries from `eval/gold.jsonl`, one JSON object per line with fields `id` (unique string), `query` (non-empty string), `lang` (`vi`|`en`|`mix`), `kind` (`code`|`doc`|`api`), `answers` (non-empty list of `{repo, path, lines?: [start, end]}`), and optional `keywords` (list of strings). Validation MUST fail the whole run, printing the 1-based line number and reason, when any line is invalid JSON, misses a field, has a duplicate `id`, an unknown `lang`/`kind`, `lines` with start > end, or an answer path that does not exist under the corpus root.
+The system SHALL read gold queries from `eval/gold.jsonl`, one JSON object per line with fields `id` (unique string), `query` (non-empty string), `lang` (`en`; queries are English only), `kind` (`code`|`doc`|`api`), `answers` (non-empty list of `{repo, path, lines?: [start, end]}`), and optional `keywords` (list of strings). Validation MUST fail the whole run, printing the 1-based line number and reason, when any line is invalid JSON, misses a field, has a duplicate `id`, an unknown `lang`/`kind`, `lines` with start > end, or an answer path that does not exist under the corpus root.
 
 #### Scenario: Valid file
 - **WHEN** every line satisfies the schema and all answer paths exist
@@ -16,7 +16,7 @@ The system SHALL read gold queries from `eval/gold.jsonl`, one JSON object per l
 - **THEN** the run exits non-zero naming that line and path
 
 ### Requirement: Template gold file
-The repository SHALL include `eval/gold.example.jsonl` with at least 5 example lines covering `lang` values vi, en and mix and `kind` values code, doc and api.
+The repository SHALL include `eval/gold.example.jsonl` with at least 5 example lines with `lang` en, covering `kind` values code, doc and api.
 
 #### Scenario: Template validates in schema-only mode
 - **WHEN** the validator runs with `--schema-only` on the template
@@ -34,7 +34,7 @@ The system SHALL run each gold query through `claude -p` with a fixed prompt ask
 - **THEN** the line is recorded with `error` set to `timeout` or the exit code and stderr tail, the run is not retried, and scoring treats it as recall 0
 
 ### Requirement: Quick gate baseline
-The baseline and engine runners SHALL support a quick mode over a fixed subset of 10 gold queries (`QUICK` in `eval/gold.py`: one per `lang` × `kind` combination plus one extra vi/code), run with Sonnet only, 1 run per query, written to `eval/results/baseline-quick.jsonl`. Quick mode is the default of `run_baseline.py`; the full baseline (all queries × sonnet, opus × 3 runs) runs only with `--full`, on explicit operator request. Phase gates compare against the quick baseline. Every gate SHALL use the Sonnet model for all Claude runs (plain and with the engine MCP server via `--mcp`); Opus is used only in the full baseline.
+The baseline and engine runners SHALL support a quick mode over a fixed subset of 10 gold queries (`QUICK` in `eval/gold.py`: 3 api, 4 code and 3 doc queries), run with Sonnet only, 1 run per query, written to `eval/results/baseline-quick.jsonl`. Quick mode is the default of `run_baseline.py`; the full baseline (all queries × sonnet, opus × 3 runs) runs only with `--full`, on explicit operator request. Phase gates compare against the quick baseline. Every gate SHALL use the Sonnet model for all Claude runs (plain and with the engine MCP server via `--mcp`); Opus is used only in the full baseline.
 
 #### Scenario: Default run is quick
 - **WHEN** the operator runs `run_baseline.py --corpus ROOT` without `--full`
