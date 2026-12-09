@@ -6,6 +6,7 @@ the repo's rows dropped first. STATE (indexing flag + per-repo errors) is read b
 import hashlib, logging, os, re, time
 from .. import config, sources, store
 from ..text import drop_vi, parts, idents
+from . import graph
 from .chunk import chunk_file
 from .select import overrides, read_if_indexable
 
@@ -18,11 +19,15 @@ def index_file(db, name: str, rel: str, text: str, size: int, mtime: int, now: s
     lang, kind = sources.file_meta(rel)
     pw = " ".join(rel.replace("/", " ").replace(".", " ").split() + [p for w in re.findall(r"[^\W\d_]\w*", rel) for p in parts(w)])
     fid = store.insert_file(db, name, rel, size, mtime, sha1(text), lang, kind, now)
-    rows = []
-    for c in chunk_file(rel, lang, kind, text):
+    rows, chunks = [], chunk_file(rel, lang, kind, text)
+    for c in chunks:
         body, sym = drop_vi(c.text), drop_vi(c.symbol or "")
         rows.append((c.start, c.end, c.kind, c.symbol, body, idents(f"{body} {sym}"), chunk_hash(name, rel, c.symbol, c.text)))
     store.insert_chunks(db, fid, pw, rows)
+    try:
+        store.insert_graph(db, fid, *graph.extract(lang, kind, text, chunks))
+    except Exception:  # a graph failure must not lose the file's chunks
+        log.exception("graph extraction failed: %s/%s", name, rel)
 
 
 def embed_text(repo: str, rel: str, symbol: str | None, text: str) -> str:
@@ -89,6 +94,9 @@ def sync_repo(db, name: str, root: str, full: bool = False) -> int:
         if rel not in present:
             store.delete_file(db, row[0]); db.commit(); changed += 1
     _rules[name] = rules
+    if changed:
+        graph.resolve_routes(db)  # constants of this repo may complete route paths of any repo
+        db.commit()
     if changed or store.last_scan(db, name) is None:
         store.set_scan_time(db, name, now)
         db.commit()

@@ -1,10 +1,13 @@
 """Per-repo rows: delete a whole repo, record / read the last scan time, count a repo's files and chunks."""
+from .. import config
 
 
 def delete_repo(db, repo: str) -> None:
     """Remove all rows of a repo in one transaction (caller commits)."""
     ids = [r[0] for r in db.execute("SELECT c.id FROM chunks c JOIN files f ON f.id=c.file_id WHERE f.repo=?", (repo,))]
     db.executemany("DELETE FROM chunks_fts WHERE rowid=?", [(i,) for i in ids])
+    for t in config.GRAPH_TABLES:
+        db.execute(f"DELETE FROM {t} WHERE file_id IN (SELECT id FROM files WHERE repo=?)", (repo,))
     db.execute("DELETE FROM chunks WHERE file_id IN (SELECT id FROM files WHERE repo=?)", (repo,))
     db.execute("DELETE FROM files WHERE repo=?", (repo,))
     db.execute("DELETE FROM meta WHERE key=?", (f"scan:{repo}",))

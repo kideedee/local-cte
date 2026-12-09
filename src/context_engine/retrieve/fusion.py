@@ -1,8 +1,8 @@
-"""Rank fusion (design D10): Reciprocal Rank Fusion (k = RRF_K) over the BM25 and vector chunk lists, then grouping by file
+"""Rank fusion (design D10): Reciprocal Rank Fusion (k = RRF_K) over the BM25, vector and symbol-match chunk lists, then grouping by file
 (a file ranks by its best chunk, at most FILE_CHUNKS chunks per file, k files) and snippets. `why` lists the contributing signals."""
 import logging, os
 from .. import config
-from . import lexical, semantic
+from . import lexical, semantic, symbol
 from .localise import snippet
 
 log = logging.getLogger("context_engine")
@@ -22,7 +22,8 @@ def fuse(lists: dict[str, list[dict]]) -> list[dict]:
 def search(db, repo_paths: dict, query, keywords, repos, langs, path_glob, kind, k) -> list[dict]:
     """Up to k files (best chunk first, at most FILE_CHUNKS chunks each), as a flat list of chunk results."""
     toks = lexical.tokens(query, keywords)
-    lists = {"bm25": lexical.hits(db, toks, repos, langs, path_glob, kind)}
+    lists = {"bm25": lexical.hits(db, toks, repos, langs, path_glob, kind),
+             "sym": symbol.hits(db, query, keywords, repos, langs, path_glob, kind)}
     try:
         lists["vec"] = semantic.hits(db, query, keywords, repos, langs, path_glob, kind)
     except Exception:  # a broken model must not take lexical search down

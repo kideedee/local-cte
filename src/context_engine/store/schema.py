@@ -1,7 +1,7 @@
 """Table definitions and the schema version check: on version mismatch drop everything and rebuild (index data is derived)."""
 import sqlite3
 
-SCHEMA_VERSION = "4"  # 4: Vietnamese words dropped from indexed text
+SCHEMA_VERSION = "6"  # 6: client route methods; 5: code graph tables; 4: Vietnamese words dropped from indexed text
 CACHE_VERSION = 1  # embed-cache.db (PRAGMA user_version); separate from index.db so rebuilds never drop vectors
 SCHEMA = """
 CREATE TABLE repos(name TEXT PRIMARY KEY, path TEXT NOT NULL, added_at TEXT);
@@ -11,22 +11,47 @@ CREATE TABLE chunks(id INTEGER PRIMARY KEY, file_id INT NOT NULL REFERENCES file
 CREATE INDEX chunks_file ON chunks(file_id);
 CREATE VIRTUAL TABLE chunks_fts USING fts5(path, body, idents, content='', contentless_delete=1,
   tokenize='unicode61 remove_diacritics 2');
+CREATE TABLE symbols(id INTEGER PRIMARY KEY, file_id INT NOT NULL, name TEXT, lname TEXT, qual TEXT, kind TEXT, start_line INT, end_line INT);
+CREATE INDEX symbols_file ON symbols(file_id);
+CREATE INDEX symbols_lname ON symbols(lname);
+CREATE TABLE edges(file_id INT NOT NULL, kind TEXT, src TEXT, dst TEXT, hint TEXT, line INT);
+CREATE INDEX edges_file ON edges(file_id);
+CREATE INDEX edges_dst ON edges(dst);
+CREATE TABLE routes(id INTEGER PRIMARY KEY, file_id INT NOT NULL, role TEXT, method TEXT, base TEXT, expr TEXT, path TEXT, norm TEXT, symbol TEXT, line INT);
+CREATE INDEX routes_file ON routes(file_id);
+CREATE INDEX routes_norm ON routes(norm);
+CREATE TABLE consts(file_id INT NOT NULL, name TEXT, expr TEXT);
+CREATE INDEX consts_file ON consts(file_id);
+CREATE INDEX consts_name ON consts(name);
 CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT);
 """
 
 
-def ensure_schema(db: sqlite3.Connection) -> None:
-    ver = None
+def _version(db: sqlite3.Connection):
     try:
-        ver = (db.execute("SELECT value FROM meta WHERE key='schema_version'").fetchone() or [None])[0]
+        return (db.execute("SELECT value FROM meta WHERE key='schema_version'").fetchone() or [None])[0]
     except sqlite3.OperationalError:
-        pass
-    if ver != SCHEMA_VERSION:
-        for (n,) in db.execute("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE 'chunks_fts_%'").fetchall():
-            db.execute(f'DROP TABLE IF EXISTS "{n}"')  # virtual table drop also removes its shadow tables
-        db.executescript(SCHEMA)
-        db.execute("INSERT INTO meta VALUES('schema_version', ?)", (SCHEMA_VERSION,))
+        return None
+
+
+def ensure_schema(db: sqlite3.Connection) -> None:
+    """Rebuild on version mismatch, in one write transaction: the indexer and embedder threads connect at the same time, the second
+    waits for the first and then finds the schema current."""
+    if _version(db) == SCHEMA_VERSION:
+        return
+    db.execute("BEGIN IMMEDIATE")
+    try:
+        if _version(db) != SCHEMA_VERSION:
+            for (n,) in db.execute("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE 'chunks_fts_%'").fetchall():
+                db.execute(f'DROP TABLE IF EXISTS "{n}"')  # virtual table drop also removes its shadow tables
+            for stmt in SCHEMA.split(";"):
+                if stmt.strip():
+                    db.execute(stmt)
+            db.execute("INSERT INTO meta VALUES('schema_version', ?)", (SCHEMA_VERSION,))
         db.commit()
+    except BaseException:
+        db.rollback()
+        raise
 
 
 def ensure_cache_schema(db: sqlite3.Connection) -> None:

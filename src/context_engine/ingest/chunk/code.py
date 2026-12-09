@@ -8,14 +8,14 @@ from .base import Chunk, split_lines
 
 
 @lru_cache(maxsize=None)
-def _parser(grammar: str) -> ts.Parser:
+def parser(grammar: str) -> ts.Parser:
     return ts.Parser(pack.get_language(grammar))
 
 
 def prefetch() -> None:
     """Load every configured grammar once; tree-sitter-language-pack downloads a missing one on first use (cached afterwards)."""
     for g in config.TS_LANGS.values():
-        _parser(g)
+        parser(g)
 
 
 def _rows(n) -> tuple[int, int]:
@@ -67,7 +67,7 @@ def _glue_comments(atoms: list) -> list:
 
 def chunk(text: str, grammar: str, kind: str) -> list[Chunk] | None:
     """Chunks, or None when the parse is too broken (caller falls back to line windows)."""
-    root = _parser(grammar).parse(text.encode("utf-8")).root_node
+    root = parser(grammar).parse(text.encode("utf-8")).root_node
     lines = split_lines(text)
     if root.has_error:
         bad: set = set()

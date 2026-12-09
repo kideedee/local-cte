@@ -60,11 +60,11 @@
 
 ## 5. Phase 5 — Code graph and cross-service relations
 
-- [ ] 5.1 Verify which grammars in tree-sitter-language-pack ship `tags.scm`; source missing ones (Aider Apache-2.0 queries or hand-written) for inventory languages
-- [ ] 5.2 Symbols + import/call/inherit edges with resolution preference and stop-list; symbol matches fed into fusion
-- [ ] 5.3 Route extraction: OpenAPI + decorators/annotations for frameworks in inventory; client literal extraction; normalisation with self-check cases from spec
-- [ ] 5.4 `http` edges and `related` tool
-- [ ] 5.5 GATE: ≥10 sample routes with hand answers; precision ≥ 0.8 and recall ≥ 0.8 ← (verify: per-route table saved)
+- [x] 5.1 Verify which grammars in tree-sitter-language-pack ship `tags.scm`; source missing ones (Aider Apache-2.0 queries or hand-written) for inventory languages
+- [x] 5.2 Symbols + import/call/inherit edges with resolution preference and stop-list; symbol matches fed into fusion
+- [x] 5.3 Route extraction: OpenAPI + decorators/annotations for frameworks in inventory; client literal extraction; normalisation with self-check cases from spec
+- [x] 5.4 `http` edges and `related` tool
+- [x] 5.5 GATE: ≥10 sample routes with hand answers; precision ≥ 0.8 and recall ≥ 0.8 ← (verify: per-route table saved)
 
 ## 6. Phase 6 — DOCX/PDF documents
 

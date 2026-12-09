@@ -9,8 +9,8 @@ src/context_engine/
   embedding.py  local embedding model (ONNX Runtime), shared by ingest and retrieve; only `download` uses the network
   sources/      file, path and git I/O: files.py (read, stat, lock), git.py, paths.py (glob, language/kind)
   store/        SQLite: connection, schema, one file per table
-  ingest/       sources -> rows: select.py, chunk/, sync.py, embed.py (vector worker); later extract/, graph
-  retrieve/     query -> results: lexical.py, semantic.py, localise.py, fusion.py; later rerank
+  ingest/       sources -> rows: select.py, chunk/, sync.py, embed.py (vector worker), graph.py (symbols, edges, routes); later extract/
+  retrieve/     query -> results: lexical.py, semantic.py, symbol.py, localise.py, fusion.py, related.py (graph queries); later rerank
   server/       daemon + MCP tools
 ```
 - Dependency direction: `server` -> `ingest` / `retrieve` -> `store` / `sources` / `text` / `embedding` -> `config`. `ingest` and `retrieve` never import each other; nothing below `server` imports `server`.
@@ -19,7 +19,7 @@ src/context_engine/
 
 ## Store
 - `import sqlite3` and SQL strings only inside `store/`; `store/connection.py` opens the connection (WAL PRAGMAs) and ensures the schema.
-- One file per table group: `repos.py` (per-repo rows, scan time, counts), `files.py`, `chunks.py` (chunks + FTS), `vectors.py` (embed-cache.db, a second database with its own `CACHE_VERSION`, opened by `connect_cache()`); later `graph.py`.
+- One file per table group: `repos.py` (per-repo rows, scan time, counts), `files.py`, `chunks.py` (chunks + FTS), `vectors.py` (embed-cache.db, a second database with its own `CACHE_VERSION`, opened by `connect_cache()`), `graph.py` (symbols, edges, routes, consts of a file; deleted with it).
 - store functions take a connection argument and never commit/close; the caller owns the transaction.
 - Schema lives in `store/schema.py`; any schema change must bump `SCHEMA_VERSION` (derived data, rebuilt on mismatch).
 - Check: `grep -rnE "execute|sqlite3" src --exclude-dir=store` must be empty.
@@ -29,17 +29,17 @@ src/context_engine/
 - Check: `grep -rnE "open\(|os\.stat|subprocess|tomllib|os\.path\.(isfile|isdir|islink|getsize|splitext|basename)|\.stat\(\)|\.exists\(\)" src --exclude-dir=sources --exclude=config.py` must be empty.
 
 ## Text
-- `text.py`: `fold` (strip diacritics + lowercase), `parts` (split camelCase/snake_case), `idents` (sub-words of compound identifiers for the FTS `idents` column). Ingest and retrieve must both use it, never reimplement. Imports only `config`.
+- `text.py`: `fold` (strip diacritics + lowercase), `parts` (split camelCase/snake_case), `idents` (sub-words of compound identifiers for the FTS `idents` column), `route_norm` (normal form of an HTTP path, used for server routes and client literals). Ingest and retrieve must both use it, never reimplement. Imports only `config`.
 
 ## Config
 - Settings and all named constants live in `config.py`; callers use `from . import config` / `config.X`. Exceptions: `store/schema.py` SCHEMA/SCHEMA_VERSION, `ingest/sync.py` STATE.
 - Check: `grep -rnE "^_?[A-Z][A-Z_0-9]* *=" src --exclude=config.py` must only show `store/schema.py` and `ingest/sync.py`.
 
 ## Ingest
-- All indexing logic lives in `ingest/`: file selection policy in `select.py`, chunkers in `chunk/` (shared `Chunk` type in `chunk/base.py`), indexing one file, incremental sync, full rebuild and `STATE` in `sync.py`; later document extractors in `extract/`. Raw file operations come from `sources/`.
+- All indexing logic lives in `ingest/`: file selection policy in `select.py`, chunkers in `chunk/` (shared `Chunk` type in `chunk/base.py`), indexing one file, incremental sync, full rebuild and `STATE` in `sync.py`; graph rows (symbols/edges from the tags query, JAX-RS and OpenAPI routes, client path literals, string constants) in `graph.py`, run inside the file's transaction; route paths built from constants are resolved by `graph.resolve_routes` after each sync; later document extractors in `extract/`. Raw file operations come from `sources/`.
 
 ## Retrieve
-- Query side lives in `retrieve/`: one module per retriever (`lexical.py`, `semantic.py`), plus `localise.py` and `fusion.py` (RRF + grouping by file + snippets; `fusion.search` is what the search tool calls); later `rerank.py`.
+- Query side lives in `retrieve/`: one module per retriever (`lexical.py`, `semantic.py`, `symbol.py`), plus `localise.py` and `fusion.py` (RRF + grouping by file + snippets; `fusion.search` is what the search tool calls) and `related.py` (what the `related` tool calls: name resolution, route join); later `rerank.py`.
 
 ## Server
 - `server/daemon.py`: port check, logging, uvicorn, HTTP app lifespan, starting the background indexer and embedder threads (`ingest.poll_forever`, `ingest.embed_forever`).

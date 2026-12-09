@@ -1,4 +1,5 @@
 """`files` table: insert / delete / touch one file row, list a repo's files, count files."""
+from .graph import delete_graph
 
 
 def insert_file(db, repo, rel, size, mtime_ns, sha1, lang, kind, indexed_at) -> int:
@@ -21,6 +22,7 @@ def delete_file(db, file_id: int) -> None:
     """Remove a file with its chunks and FTS rows (caller commits)."""
     db.executemany("DELETE FROM chunks_fts WHERE rowid=?", db.execute("SELECT id FROM chunks WHERE file_id=?", (file_id,)).fetchall())
     db.execute("DELETE FROM chunks WHERE file_id=?", (file_id,))
+    delete_graph(db, file_id)
     db.execute("DELETE FROM files WHERE id=?", (file_id,))
 
 

@@ -65,6 +65,22 @@ LANGS = {".java": "java", ".py": "python", ".js": "javascript", ".ts": "typescri
          ".sql": "sql", ".properties": "properties", ".sh": "shell", ".gradle": "gradle", ".html": "html"}
 # Vietnamese-only letters (Latin letters with Vietnamese diacritics, đ); words containing one are dropped from indexed/embedded text
 VI_CHAR = re.compile(r"[ăâđêôơưàáảãạằắẳẵặầấẩẫậèéẻẽẹềếểễệìíỉĩịòóỏõọồốổỗộờớởỡợùúủũụừứửữựỳýỷỹỵ]", re.I)
+# Code graph (phase 5, design D11)
+MIN_SYMBOL = 4  # shorter names are never graph edges or symbol-match terms
+STOP_NAMES = {"get", "set", "init", "main", "run", "handle", "new", "test", "string", "self", "this"}
+SYMBOL_CANDIDATES = 50  # symbol matches taken before fusion
+RELATED_LIMIT = 50  # max locations per list returned by `related`
+GRAPH_TABLES = ("symbols", "edges", "routes", "consts")  # tables whose rows belong to a file
+JAVA_DECLS = {"class_declaration", "interface_declaration", "enum_declaration", "record_declaration", "method_declaration", "constructor_declaration"}
+JAXRS = {m.upper() for m in HTTP_METHODS}  # JAX-RS verb annotations (@GET ...); the only server framework in the corpus inventory
+# a string literal is a client route candidate when it is a path (optionally behind scheme://host) without whitespace
+CLIENT_LITERAL = re.compile(r"^(?:[a-z][a-z0-9+.-]*://[^/\s]*)?/[^\s]+$", re.I)
+ROUTE_HOST = re.compile(r"^[a-z][a-z0-9+.-]*://[^/]*", re.I)
+ROUTE_PARAM = re.compile(r"^(?:\{.*\}|\$\{.*\}|:\w.*|<.*>|%[sd]|\d+)$")  # {id} {id:int} ${id} :id <id> %s 12 as one path segment
+ROUTE_TOKEN = re.compile(r'"(?:[^"\\]|\\.)*"|[A-Za-z_][\w.]*|[+()]')  # tokens of a Java string-constant expression
+# client call whose name carries the HTTP verb (getMono, postAbs, putFlux ...); bare get/put/delete are Map / List methods, so not matched.
+# A call with an `HttpMethod.X` argument (requestToMono, getFlux) takes X from it instead.
+VERB_CALL = re.compile(r"^(get|post|put|patch|delete|head|options)(Mono|Flux|Abs|Json|WithAccessToken)+$")
 IDENT_PARTS = re.compile(r"[A-Z]+(?=[A-Z][a-z])|[A-Z]?[a-z]+|[A-Z]+|\d+")
 
 

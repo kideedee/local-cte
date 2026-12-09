@@ -16,3 +16,11 @@ def test_drop_vi_keeps_code():
 
 def test_idents():
     assert sorted(idents("x = getUserName(max_retry); plain").split()) == sorted("get user name max retry".split())
+
+
+def test_route_norm():
+    from context_engine.text import route_norm
+    assert route_norm("/refunds/{refundId}/") == route_norm("${BASE}/refunds/${id}") == "/refunds/{}"
+    assert route_norm("https://Host:8080/Refunds/12?x=1#f") == "/refunds/{}"
+    assert route_norm("/a/:id/b/<uid>/{n:int}/%s") == "/a/{}/b/{}/{}/{}"
+    assert route_norm("/") == route_norm("") == "/"
