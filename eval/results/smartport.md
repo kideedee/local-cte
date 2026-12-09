@@ -50,3 +50,14 @@ engine search unchanged (R@10 0.875, MRR 0.667).
 - Sonnet with the engine beats Opus without it (R@10 0.950 vs 0.842) at 35% of the cost and 2.5-4x faster.
 - Hallucinated paths drop from 27 / 48 to 1 / 4.
 - Without the engine both models miss most on code questions (Sonnet 0.823, Opus 0.865); with it 0.938 / 0.979.
+
+## Tokens per query (all token kinds, from `modelUsage`)
+
+The `in tok` column of score.py counts only uncached input; most of the context Claude reads arrives as cache reads.
+
+| model | engine | input | cache read | cache write | output | total | saved |
+|---|---|---|---|---|---|---|---|
+| Sonnet | no | 7,533 | 271,135 | 17,782 | 1,273 | 297,723 | |
+| Sonnet | yes | 7,510 | 95,607 | 18,484 | 612 | 122,212 | **-59%** |
+| Opus | no | 7,537 | 331,985 | 21,402 | 1,617 | 362,540 | |
+| Opus | yes | 7,530 | 130,180 | 20,469 | 824 | 159,004 | **-56%** |

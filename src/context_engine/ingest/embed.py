@@ -51,9 +51,19 @@ def embed_pass(db, cache, emb) -> int:
     return done
 
 
+def prune(db, cache, emb) -> int:
+    """Drop cached vectors unused for CACHE_PRUNE_DAYS; the keys the index still needs are touched first, so a daemon that
+    was off for longer than that keeps them. Returns how many were dropped."""
+    if emb:
+        store.touch_vectors(cache, [embedding.key(emb.name, r[8]) for r in store.chunk_rows(db)])
+    n = store.prune_vectors(cache, config.CACHE_PRUNE_DAYS)
+    cache.commit()
+    return n
+
+
 def embed_forever(interval: float = config.EMBED_POLL_SECONDS) -> None:
     cache, db = store.connect_cache(), store.connect()
-    log.info("pruned %d unused vectors", store.prune_vectors(cache, config.CACHE_PRUNE_DAYS)); cache.commit()
+    log.info("pruned %d unused vectors", prune(db, cache, embedding.get()))
     last_touch, last_sig = 0.0, None
     while True:
         try:

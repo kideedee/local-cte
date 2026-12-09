@@ -35,3 +35,25 @@ def test_only_changed_chunk_is_embedded_and_cache_survives_reindex(tmp_path, mon
     sync.sync_all(db, full=True)  # reindex: new chunk ids, same hashes
     assert embed.embed_pass(db, cache, emb) == 0
     assert store.prune_vectors(cache, 30) == 0
+
+
+def test_prune_keeps_vectors_still_in_use_after_a_long_break(tmp_path, monkeypatch):
+    for n in ("HOME",): monkeypatch.setattr(config, n, tmp_path)
+    monkeypatch.setattr(config, "DB", tmp_path / "i.db"); monkeypatch.setattr(config, "CACHE_DB", tmp_path / "c.db")
+    monkeypatch.setattr(config, "CONFIG", tmp_path / "config.toml")
+    r = tmp_path / "r"; r.mkdir(); subprocess.run(["git", "init", "-q", str(r)], check=True)
+    (r / "A.java").write_text("class A { void a() {} }\n"); (r / "B.java").write_text("class B { void b() {} }\n")
+    subprocess.run(["git", "-C", str(r), "add", "-A"], check=True)
+    config.add_repo(str(r), "r")
+    db, cache, emb = store.connect(), store.connect_cache(), Fake()
+    sync.sync_all(db); embed.embed_pass(db, cache, emb)
+    (r / "B.java").unlink(); sync.sync_all(db)  # B's vector is no longer needed
+    cache.execute("UPDATE vectors SET last_used='2000-01-01'"); cache.commit()  # daemon was off for a long time
+    assert embed.prune(db, cache, emb) == 1 and store.vector_count(cache) == 1  # only B's vector goes
+
+
+def test_cache_key_changes_with_the_pinned_revision(monkeypatch):
+    from context_engine import embedding
+    k = embedding.key(config.MODEL, "abc")
+    monkeypatch.setitem(config.MODEL_SPECS, config.MODEL, {**config.MODEL_SPECS[config.MODEL], "revision": "other"})
+    assert embedding.key(config.MODEL, "abc") != k  # new weights never reuse cached vectors

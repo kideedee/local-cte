@@ -41,16 +41,21 @@ def main() -> None:
                 print("added", config.add_repo(args.path, args.name))
             elif args.sub == "remove":
                 from . import store
-                config.remove_repo(args.name)
-                db = store.connect()
-                store.delete_repo(db, args.name)
-                db.commit()
+                with sources.index_lock(config.LOCK_WAIT) as got:  # the daemon must not re-insert rows mid-delete
+                    if not got:
+                        sys.exit("indexer is busy (daemon initial index in progress), try again later")
+                    config.remove_repo(args.name)
+                    db = store.connect()
+                    store.delete_repo(db, args.name)
+                    db.commit()
             else:
                 for x in config.load()["repos"]:
                     print(x["name"], x["path"])
         elif args.cmd == "reindex":
             if not args.repo and not args.all:
                 sys.exit("give a repo name or --all")
+            if args.repo and args.repo not in {r["name"] for r in config.load()["repos"]}:
+                sys.exit(f"unknown repo: {args.repo}")
             from . import ingest
             t = time.time()
             with sources.index_lock(config.LOCK_WAIT) as got:

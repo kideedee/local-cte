@@ -29,12 +29,13 @@ def download(name: str) -> None:
     from huggingface_hub import hf_hub_download
     s = config.MODEL_SPECS[name]
     for f in [s["graph"], s["tokenizer"], *s["files"]]:
-        hf_hub_download(s["repo"], f, local_dir=config.MODELS_DIR / name)
+        hf_hub_download(s["repo"], f, revision=s["revision"], local_dir=config.MODELS_DIR / name)
 
 
 def key(model: str, chunk_hash: str) -> str:
-    """Vector cache key: sha1(model_id + sha1 of the embed text), so switching models never reuses another model's vectors."""
-    return hashlib.sha1(f"{model}\n{chunk_hash}".encode()).hexdigest()
+    """Vector cache key: sha1(model name @ pinned revision + sha1 of the embed text), so another model or other weights of the
+    same model never reuse cached vectors."""
+    return hashlib.sha1(f"{model}@{config.MODEL_SPECS.get(model, {}).get('revision', '')}\n{chunk_hash}".encode()).hexdigest()
 
 
 def to_int8(v: np.ndarray) -> np.ndarray:

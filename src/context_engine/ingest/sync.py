@@ -6,7 +6,7 @@ the repo's rows dropped first. STATE (indexing flag + per-repo errors) is read b
 import hashlib, logging, os, re, time
 from .. import config, sources, store
 from ..text import drop_vi, parts, idents
-from . import graph
+from . import graph, resolve
 from .chunk import chunk_file
 from .select import overrides, read_if_indexable
 
@@ -95,7 +95,7 @@ def sync_repo(db, name: str, root: str, full: bool = False) -> int:
             store.delete_file(db, row[0]); db.commit(); changed += 1
     _rules[name] = rules
     if changed:
-        graph.resolve_routes(db)  # constants of this repo may complete route paths of any repo
+        resolve.resolve_routes(db)  # constants of this repo may complete route paths of any repo
         db.commit()
     if changed or store.last_scan(db, name) is None:
         store.set_scan_time(db, name, now)
@@ -105,7 +105,10 @@ def sync_repo(db, name: str, root: str, full: bool = False) -> int:
 
 def sync_all(db, only: str | None = None, full: bool = False) -> None:
     """One pass over registered repos (or just `only`); errors are recorded per repo, other repos continue."""
-    for r in config.load()["repos"]:
+    repos = config.load()["repos"]
+    for gone in set(STATE["errors"]) - {r["name"] for r in repos}:  # removed repos must not keep the index "stale"
+        STATE["errors"].pop(gone, None)
+    for r in repos:
         if only and r["name"] != only:
             continue
         try:

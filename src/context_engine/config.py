@@ -47,18 +47,19 @@ FILE_CHUNKS = 3  # max chunks returned per file
 SNIPPET_LINES = 3
 # Semantic layer (phase 4, design D9). pooling: mean | cls | last; files: what download-models fetches (first = the ONNX graph,
 # external-data files and tokenizer.json follow). licence is the model card's.
+# revision: the Hugging Face commit downloaded; it is part of the vector cache key, so new weights never mix with cached vectors.
 MODEL = "qwen3-embedding-0.6b"  # bake-off winner (eval/results/phase4-bakeoff.md); config.toml `model` / env CONTEXT_ENGINE_MODEL override
 MODEL_SPECS = {
-    "multilingual-e5-small": dict(repo="intfloat/multilingual-e5-small", graph="onnx/model_qint8_avx512_vnni.onnx", tokenizer="onnx/tokenizer.json",
+    "multilingual-e5-small": dict(repo="intfloat/multilingual-e5-small", revision="614241f622f53c4eeff9890bdc4f31cfecc418b3", graph="onnx/model_qint8_avx512_vnni.onnx", tokenizer="onnx/tokenizer.json",
                                   files=[], pooling="mean", query_prefix="query: ", doc_prefix="passage: ", licence="MIT"),
-    "multilingual-e5-base": dict(repo="intfloat/multilingual-e5-base", graph="onnx/model_qint8_avx512_vnni.onnx", tokenizer="onnx/tokenizer.json",
+    "multilingual-e5-base": dict(repo="intfloat/multilingual-e5-base", revision="d128750597153bb5987e10b1c3493a34e5a4502a", graph="onnx/model_qint8_avx512_vnni.onnx", tokenizer="onnx/tokenizer.json",
                                  files=[], pooling="mean", query_prefix="query: ", doc_prefix="passage: ", licence="MIT"),
-    "bge-m3": dict(repo="BAAI/bge-m3", graph="onnx/model.onnx", tokenizer="onnx/tokenizer.json",
+    "bge-m3": dict(repo="BAAI/bge-m3", revision="5617a9f61b028005a4858fdac845db406aefb181", graph="onnx/model.onnx", tokenizer="onnx/tokenizer.json",
                    files=["onnx/model.onnx_data", "onnx/Constant_7_attr__value"], pooling="cls", query_prefix="", doc_prefix="", licence="MIT"),
     # cross-encoder reranker (phase 7, design D10); community ONNX conversion of BAAI/bge-reranker-v2-m3, int8 = 571 MB; licence inherited from BAAI
-    "bge-reranker-v2-m3": dict(repo="onnx-community/bge-reranker-v2-m3-ONNX", graph="onnx/model_int8.onnx", tokenizer="tokenizer.json",
+    "bge-reranker-v2-m3": dict(repo="onnx-community/bge-reranker-v2-m3-ONNX", revision="6f5ff65298512715a1e669753bc754d2bc8f367b", graph="onnx/model_int8.onnx", tokenizer="tokenizer.json",
                                files=[], licence="Apache-2.0 (BAAI/bge-reranker-v2-m3)"),
-    "qwen3-embedding-0.6b": dict(repo="onnx-community/Qwen3-Embedding-0.6B-ONNX", graph="onnx/model_int8.onnx", tokenizer="tokenizer.json",
+    "qwen3-embedding-0.6b": dict(repo="onnx-community/Qwen3-Embedding-0.6B-ONNX", revision="c25a394dd583836952667c12f008335071b3f43d", graph="onnx/model_int8.onnx", tokenizer="tokenizer.json",
                                  files=[], pooling="last", doc_prefix="", licence="Apache-2.0 (base model Qwen/Qwen3-Embedding-0.6B; the ONNX repo declares none)",
                                  query_prefix="Instruct: Given a question about a software system, retrieve the code or documentation that answers it\nQuery:"),
 }
