@@ -1,7 +1,7 @@
 """Table definitions and the schema version check: on version mismatch drop everything and rebuild (index data is derived)."""
 import sqlite3
 
-SCHEMA_VERSION = "6"  # 6: client route methods; 5: code graph tables; 4: Vietnamese words dropped from indexed text
+SCHEMA_VERSION = "8"  # 8: client path templates (`+` concatenations, constants), getUni/postUni verbs; 7: regular FTS5 table (contentless_delete never decremented the BM25 row/token totals on delete); 6: client route methods; 5: code graph tables; 4: Vietnamese words dropped from indexed text
 CACHE_VERSION = 1  # embed-cache.db (PRAGMA user_version); separate from index.db so rebuilds never drop vectors
 SCHEMA = """
 CREATE TABLE repos(name TEXT PRIMARY KEY, path TEXT NOT NULL, added_at TEXT);
@@ -9,7 +9,7 @@ CREATE TABLE files(id INTEGER PRIMARY KEY, repo TEXT NOT NULL, path TEXT NOT NUL
   sha1 TEXT, lang TEXT, kind TEXT, indexed_at TEXT, UNIQUE(repo, path));
 CREATE TABLE chunks(id INTEGER PRIMARY KEY, file_id INT NOT NULL REFERENCES files(id), start_line INT, end_line INT, kind TEXT, symbol TEXT, hash TEXT);
 CREATE INDEX chunks_file ON chunks(file_id);
-CREATE VIRTUAL TABLE chunks_fts USING fts5(path, body, idents, content='', contentless_delete=1,
+CREATE VIRTUAL TABLE chunks_fts USING fts5(path, body, idents,
   tokenize='unicode61 remove_diacritics 2');
 CREATE TABLE symbols(id INTEGER PRIMARY KEY, file_id INT NOT NULL, name TEXT, lname TEXT, qual TEXT, kind TEXT, start_line INT, end_line INT);
 CREATE INDEX symbols_file ON symbols(file_id);

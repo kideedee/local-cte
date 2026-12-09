@@ -84,6 +84,5 @@ def hits(db, query: str, keywords, repos, langs, path_glob, kind) -> list[dict]:
                        and (not path_glob or matches(m["path"], [path_glob])) for m in meta])
         scores = np.where(ok, scores, -np.inf)
     n = min(config.VEC_CANDIDATES, len(scores))
-    top = np.argpartition(-scores, n - 1)[:n]
-    top = top[np.argsort(-scores[top])]
+    top = np.argsort(-scores, kind="stable")[:n]  # stable: equal scores keep the fixed (repo, path, line) row order
     return [{k: meta[i][k] for k in ("repo", "path", "start_line", "end_line", "symbol", "kind")} for i in top if np.isfinite(scores[i])]

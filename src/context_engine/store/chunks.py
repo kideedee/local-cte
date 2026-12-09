@@ -24,12 +24,14 @@ def fts_search(db, toks, repos, langs, path_glob, kind, k) -> list:
         sql += " AND c.kind=?"; args.append(kind)
     if path_glob:  # shortcut: SQLite GLOB, '*' also crosses '/', so '**' == '*'; fine for filtering
         sql += " AND f.path GLOB ?"; args.append(path_glob)
-    return db.execute(sql + " ORDER BY s LIMIT ?", args + [k]).fetchall()
+    # ties in fixed location order, so a rebuilt index ranks the same
+    return db.execute(sql + " ORDER BY s, f.repo, f.path, c.start_line LIMIT ?", args + [k]).fetchall()
 
 
 def chunk_rows(db) -> list:
     """Every chunk: (id, repo, path, lang, kind, start_line, end_line, symbol, hash)."""
-    return db.execute("SELECT c.id,f.repo,f.path,f.lang,c.kind,c.start_line,c.end_line,c.symbol,c.hash FROM chunks c JOIN files f ON f.id=c.file_id").fetchall()
+    return db.execute("SELECT c.id,f.repo,f.path,f.lang,c.kind,c.start_line,c.end_line,c.symbol,c.hash FROM chunks c JOIN files f ON f.id=c.file_id "
+                      "ORDER BY f.repo, f.path, c.start_line").fetchall()  # fixed row order: same matrix on every rebuild
 
 
 def chunk_sig(db) -> tuple:

@@ -1,7 +1,7 @@
 [project]
 name = "context-engine"
 version = "0.1.0"
-description = "Add your description here"
+description = "Local code search engine for Claude Code: hybrid BM25 + embedding retrieval and a code graph, served over MCP"
 readme = "README.md"
 authors = [
     { name = "sonvq", email = "kideedee1234@gmail.com" }

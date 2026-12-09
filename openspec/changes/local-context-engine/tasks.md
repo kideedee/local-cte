@@ -77,7 +77,7 @@
 
 ## 8. Phase 8 — Operations
 
-- [ ] 8.1 Packaging via `uv tool install`; README: install, download-models, repo add, serve, Claude Code registration, troubleshooting
-- [ ] 8.2 Resource limits: onnxruntime thread count config, RSS measurement on machine A
-- [ ] 8.3 Optional: run as login service (launchd/systemd unit examples in README)
-- [ ] 8.4 GATE: fresh install → index → query on machine A and machine B; RSS ≤ 4 GB on A ← (verify: both machines' logs/numbers recorded)
+- [x] 8.1 Packaging via `uv tool install`; README: install, download-models, repo add, serve, Claude Code registration, troubleshooting
+- [x] 8.2 Resource limits: onnxruntime thread count config, RSS measurement on machine A
+- [x] 8.3 Optional: run as login service (launchd/systemd unit examples in README)
+- [x] 8.4 GATE: fresh install → index → query on machine A; RSS ≤ 4 GB on A (machine B waived by the user on 2026-12-09: only one machine available; steps in eval/results/phase8-gate.md to repeat it) ← (verify: machine A logs/numbers recorded)

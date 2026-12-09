@@ -3,7 +3,7 @@
 ONNX Runtime + the model's tokenizer.json; models live in config.MODELS_DIR/<name> and are fetched only by
 `download`, the one function here that uses the network (CLI `download-models`). Vectors come back L2-normalised
 float32; `to_int8` is the storage form (design D9)."""
-import hashlib, os, threading
+import hashlib, threading
 import numpy as np
 from . import config, sources
 
@@ -53,7 +53,7 @@ class Embedder:
         pad = self.tok.token_to_id("<pad>") if self.tok.token_to_id("<pad>") is not None else self.tok.token_to_id("<|endoftext|>") or 0
         self.tok.enable_padding(pad_id=pad, pad_token="<pad>" if self.tok.token_to_id("<pad>") is not None else "<|endoftext|>")
         so = ort.SessionOptions()
-        so.intra_op_num_threads = os.cpu_count() or 4
+        so.intra_op_num_threads = config.load()["threads"]
         providers = (["CUDAExecutionProvider"] if device == "cuda" else []) + ["CPUExecutionProvider"]
         self.sess = ort.InferenceSession(graph, so, providers=providers)
         self.inputs = {i.name for i in self.sess.get_inputs()}
@@ -115,7 +115,7 @@ class Reranker:
         self.tok.enable_truncation(config.EMBED_MAX_TOKENS)
         self.tok.enable_padding(pad_id=self.tok.token_to_id("<pad>") or 0, pad_token="<pad>")
         so = ort.SessionOptions()
-        so.intra_op_num_threads = os.cpu_count() or 4
+        so.intra_op_num_threads = config.load()["threads"]
         self.sess = ort.InferenceSession(graph, so, providers=(["CUDAExecutionProvider"] if device == "cuda" else []) + ["CPUExecutionProvider"])
         self.inputs = {i.name for i in self.sess.get_inputs()}
 

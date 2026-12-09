@@ -18,3 +18,10 @@ def test_rrf_weights(monkeypatch):
     monkeypatch.setattr(config, "RRF_WEIGHTS", {"bm25": 0.5, "vec": 2.0, "sym": 1.0})
     out = fuse({"bm25": [c("a")], "vec": [c("x")]})
     assert [e["path"] for e in out] == ["x", "a"] and abs(out[0]["score"] - 2 / 61) < 1e-12
+
+
+def test_ties_ranked_by_location_not_input_order(monkeypatch):
+    monkeypatch.setattr(config, "RRF_WEIGHTS", {"bm25": 1.0, "vec": 1.0, "sym": 1.0})
+    a = fuse({"bm25": [c("b")], "vec": [c("a")]})  # equal scores
+    b = fuse({"bm25": [c("a")], "vec": [c("b")]})
+    assert [e["path"] for e in a] == [e["path"] for e in b] == ["a", "b"]

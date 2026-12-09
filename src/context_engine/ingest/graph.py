@@ -1,10 +1,13 @@
 """Code graph extraction (design D11), run per file inside the file's index transaction.
 
 Java: definitions + call / inherit references from the grammar's tags query (tree-sitter-language-pack ships it), import edges,
-string constants, JAX-RS server routes (class @Path + verb annotation + method @Path) and client path literals.
+string constants, JAX-RS server routes (class @Path + verb annotation + method @Path) and client paths: whole literals, and
+`+` concatenations stored as templates (literal / name / unknown parts) that `resolve_routes` completes with constants from any
+file; a leading unknown part is the base URL and is dropped, a later one becomes `{}`.
 OpenAPI: one server route per operation chunk. Route paths written with constants (`@Path(Cls.ROOT + "/x")`) are stored as
 expressions and resolved by `resolve_routes` once the whole repo is indexed (a constant may live in a file indexed later).
 HTTP edges are not stored: `retrieve.related` joins client and server routes on the normalised path, so they are always current."""
+import json
 from typing import NamedTuple
 import tree_sitter as ts
 import tree_sitter_language_pack as pack
@@ -117,12 +120,24 @@ def _verb(call) -> str | None:
     return m[1].upper() if m else None
 
 
-def _decl_name(n) -> str | None:
-    """Name of the variable (field or local) that a literal initialises, else None."""
+def _scope(n) -> int | None:
+    """Start byte of the method / constructor around n, None at class level."""
+    while n is not None and n.type not in ("class_body", "interface_body"):
+        if n.type in ("method_declaration", "constructor_declaration"):
+            return n.start_byte
+        n = n.parent
+    return None
+
+
+def _decl_name(n):
+    """Lookup key of the variable a path initialises: (method, name) for a local, name for a field, else None."""
     while n is not None and n.type not in ("method_declaration", "class_body", "constructor_declaration"):
         if n.type in ("variable_declarator", "field_declaration"):
             d = n if n.type == "variable_declarator" else next((c for c in n.children if c.type == "variable_declarator"), None)
-            return _text(d.child_by_field_name("name")) if d is not None else None
+            if d is None:
+                return None
+            name, scope = _text(d.child_by_field_name("name")), _scope(d)
+            return (scope, name) if scope is not None else name
         n = n.parent
     return None
 
@@ -134,16 +149,34 @@ def _verb_uses(calls) -> dict:
         stack = list(call.child_by_field_name("arguments").children)
         while stack:
             x = stack.pop()
-            if x.type == "identifier":
+            if x.type == "identifier":  # fields: by name in the whole file; locals: only inside the calling method
                 uses.setdefault(_text(x), set()).add(verb)
-            elif x.type == "string_literal":
+                uses.setdefault((_scope(call), _text(x)), set()).add(verb)
+            elif x.type in ("string_literal", "binary_expression"):
                 uses.setdefault(x.start_byte, set()).add(verb)
             stack.extend(x.children)
     return uses
 
 
+def _parts(n) -> list:
+    """Template of a string expression: ("lit", text) / ("name", Cls.CONST or CONST) / ("unk", None) parts, in order."""
+    t = n.type
+    if t == "string_literal":
+        return [("lit", _text(n)[1:-1])]
+    if t == "binary_expression" and _text(n.child_by_field_name("operator")) == "+":
+        return _parts(n.child_by_field_name("left")) + _parts(n.child_by_field_name("right"))
+    if t == "parenthesized_expression" and n.named_children:
+        return _parts(n.named_children[0])
+    if t in ("identifier", "field_access"):
+        return [("name", _text(n))]
+    if t == "method_invocation" and _text(n.child_by_field_name("name")) in config.PATH_KEEPING_CALLS and n.child_by_field_name("object"):
+        return _parts(n.child_by_field_name("object"))  # `Uri.X.replace("{id}", id)` is still route X
+    return [("unk", None)]
+
+
 def _walk(n, routes, consts, clients, calls) -> None:
-    """One pass over the tree: routes of classes, constants, client string literals (node, text, symbol) and verb-named calls."""
+    """One pass over the tree: routes of classes, constants, client paths ((node, text) for literals, (node, parts) for `+`
+    templates) and verb-named calls."""
     t = n.type
     if t in ("class_declaration", "interface_declaration"):
         base = next((a for k, a in _anns(n) if k == "Path"), None)
@@ -156,8 +189,8 @@ def _walk(n, routes, consts, clients, calls) -> None:
                 expr = next((a for k, a in ann if k == "Path"), None)
                 routes.append(("server", verb, _text(base) if base is not None else "", _text(expr) if expr is not None else "", None, None,
                                _qual(m), m.start_point.row + 1))
-    elif t == "field_declaration":
-        if _is_const(n):
+    elif t in ("field_declaration", "constant_declaration"):  # constant_declaration = field of an interface (always constant)
+        if t == "constant_declaration" or _is_const(n):
             for d in (c for c in n.children if c.type == "variable_declarator"):
                 v = d.child_by_field_name("value")
                 if v is not None:
@@ -165,6 +198,11 @@ def _walk(n, routes, consts, clients, calls) -> None:
             return  # constants define paths, they do not call them
     elif t == "annotation" and _text(n.child_by_field_name("name")).rsplit(".", 1)[-1] == "Path":
         return
+    elif t == "binary_expression" and _text(n.child_by_field_name("operator")) == "+":
+        parts = _parts(n)
+        if any(k == "lit" and "/" in v for k, v in parts) or any(k == "name" and config.CONST_NAME.match(v) for k, v in parts):
+            clients.append((n, parts))
+            return  # its literals are part of the template, not clients of their own
     elif t == "string_literal":
         s = _text(n)[1:-1]
         if not s.startswith('""') and config.CLIENT_LITERAL.match(s):
@@ -183,9 +221,12 @@ def _client_rows(clients, calls) -> list:
     for n, s in clients:
         var = _decl_name(n)
         sym = _qual(n)
-        sym = f"{sym}.{var}" if sym and var and any(a.type == "field_declaration" for a in _ancestors(n)) else sym
+        sym = f"{sym}.{var}" if sym and isinstance(var, str) and any(a.type == "field_declaration" for a in _ancestors(n)) else sym
         verbs = uses.get(n.start_byte) or (uses.get(var) if var else None) or {None}
-        out += [("client", v, None, None, s, route_norm(s), sym, n.start_point.row + 1) for v in sorted(verbs, key=str)]
+        if isinstance(s, str):
+            out += [("client", v, None, None, s, route_norm(s), sym, n.start_point.row + 1) for v in sorted(verbs, key=str)]
+        else:  # template: path filled in by resolve_routes
+            out += [("client", v, None, json.dumps(s), None, None, sym, n.start_point.row + 1) for v in sorted(verbs, key=str)]
     return out
 
 
@@ -249,9 +290,29 @@ def _eval(expr: str, file_id: int, repo: str, consts: dict, depth: int = 0) -> s
     return seq()
 
 
+def _template_path(parts: list, fid: int, repo: str, consts: dict) -> str | None:
+    """Path of a client template: constants resolved, leading unknown parts (base URL) dropped, other unknowns -> `{}`;
+    None unless the result looks like a path."""
+    vals = []
+    for kind, v in parts:
+        if kind == "lit":
+            vals.append(v)
+        elif kind == "name":
+            try:
+                vals.append(_eval(v, fid, repo, consts))
+            except ValueError:
+                vals.append(None)
+        else:
+            vals.append(None)
+    while vals and vals[0] is None:
+        vals.pop(0)
+    path = "".join("{}" if v is None else v for v in vals)
+    return path if config.CLIENT_LITERAL.match(path) else None
+
+
 def resolve_routes(db) -> None:
-    """Fill path / norm of server routes written with constants (caller commits). Run after files change: a constant in one file
-    (or repo) can change the path of a route in another."""
+    """Fill path / norm of server routes written with constants and of client templates (caller commits). Run after files change:
+    a constant in one file (or repo) can change the path of a route in another."""
     consts: dict = {}
     for fid, repo, name, expr in store.all_consts(db):
         consts.setdefault(name, []).append((fid, repo, expr))
@@ -260,6 +321,11 @@ def resolve_routes(db) -> None:
             path = _eval(base, fid, repo, consts).rstrip("/") + "/" + _eval(expr or '""', fid, repo, consts).lstrip("/") if base else _eval(expr or '""', fid, repo, consts)
         except ValueError:
             path = None
+        norm = route_norm(path) if path is not None else None
+        if norm != old:
+            store.set_route_path(db, rid, path, norm)
+    for rid, fid, repo, expr, old in store.client_route_templates(db):
+        path = _template_path(json.loads(expr), fid, repo, consts)
         norm = route_norm(path) if path is not None else None
         if norm != old:
             store.set_route_path(db, rid, path, norm)

@@ -26,7 +26,7 @@ def run_one(q, model, corpus, mcp=False):
     if mcp:
         cmd += ["--allowedTools", "mcp__context-engine"]
     try:
-        p = subprocess.run(cmd, cwd=corpus, capture_output=True, text=True, timeout=300)
+        p = subprocess.run(cmd, cwd=corpus, capture_output=True, text=True, timeout=300, stdin=subprocess.DEVNULL)  # never inherit the batch prompt's stdin
         rec["exit_code"] = p.returncode
         if p.returncode != 0:
             # claude -p reports API errors (rate limit, overload) in stdout JSON, not stderr

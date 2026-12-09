@@ -85,3 +85,18 @@ def test_full_rebuild_keeps_rows_on_bad_repo(tmp_path, monkeypatch):
         sync.sync_repo(db, "r", str(tmp_path / "missing"), full=True)
     assert set(store.repo_files(db, "r")) == {"A.java"}
     assert sync.sync_repo(db, "r", str(r), full=True) == 1
+
+
+def test_bm25_after_edits_equals_fresh_index(tmp_path, monkeypatch):
+    """Deleted/replaced chunks must leave the BM25 statistics, or scores drift with the index history."""
+    r, db = _repo(tmp_path, monkeypatch, {f"F{i}.java": f"class F{i} {{ void refund{i}() {{ int chargeback; }} }}\n" for i in range(6)})
+    sync.sync_repo(db, "r", str(r))
+    for i in range(1, 6):
+        (r / f"F{i}.java").write_text(f"class F{i} {{ void other{i}() {{}} }}\n")  # chunks replaced
+    (r / "F5.java").unlink()  # file deleted
+    sync.sync_repo(db, "r", str(r)); sync.sync_repo(db, "r", str(r), full=True)  # plus a full rebuild
+    q = "SELECT round(bm25(chunks_fts),9) FROM chunks_fts WHERE chunks_fts MATCH 'chargeback'"
+    old = db.execute(q).fetchall()
+    monkeypatch.setattr("context_engine.config.DB", tmp_path / "fresh.db")
+    fresh = store.connect(); sync.sync_repo(fresh, "r", str(r))
+    assert old == fresh.execute(q).fetchall() and len(old) == 1

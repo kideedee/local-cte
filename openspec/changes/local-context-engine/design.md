@@ -42,7 +42,8 @@ Schema (grows per phase; columns added only in the phase that needs them):
 repos(name PK, path, added_at)
 files(id PK, repo, path, size, mtime_ns, sha1, lang, kind, indexed_at, UNIQUE(repo,path))
 chunks(id PK, file_id FK, start_line, end_line, kind, symbol, hash)   -- hash = sha1(repo/path + symbol + text), phase 3; vectors live in embed-cache.db (D9)
-chunks_fts  FTS5(path, body, idents, content='', tokenize='unicode61 remove_diacritics 2')   -- contentless, rowid = chunks.id
+chunks_fts  FTS5(path, body, idents, tokenize='unicode61 remove_diacritics 2')   -- regular (stores text), rowid = chunks.id;
+            -- not contentless: contentless_delete never decrements the BM25 row/token totals, so scores drifted with every edit/reindex
 symbols(id PK, repo, file_id, name, kind, start_line, end_line)          -- phase 5
 edges(src_symbol, dst_symbol, kind)                                        -- phase 5: import|call|inherit|http
 routes(id PK, repo, file_id, method, path_template, norm_path, line, source) -- phase 5: openapi|decorator|client
@@ -103,6 +104,7 @@ CLI `context-engine repo add <path> [--name]` appends to it. Repo name defaults 
 - Routes: OpenAPI operations; framework decorators/annotations for the frameworks actually found in the corpus (inventory produced in phase 0, task 0.2). Client side: string literals containing `/` that normalise to a known route.
 - Normalisation: lower-case, strip scheme/host/query, collapse `{id}`, `:id`, `<id>`, `{id:int}` and numeric segments to `{}`, strip trailing `/`.
 - `related` answers: callers/callees of a symbol; server + clients of a route.
+- Client paths (2026-12-09, smartport test set): besides whole literals, `+` concatenations are stored as templates of literal / name / unknown parts and completed by `resolve_routes` with constants from any file (class and interface constants); a leading unknown part is the base URL and is dropped, a later one becomes `{}`; `X.replace(...)`-style calls keep X's path. Client method lookup for a local variable is limited to its own method (fields: whole file); `getUni`/`postUni` (Mutiny) count as verb calls.
 - Implementation notes (phase 5): edges are stored by target name (+ receiver hint) and resolved at query time (receiver class > same file > same repo > other repos); `http` edges are not stored, `related` joins client and server routes on the normalised path, so they are always current whatever indexing order. Server route paths written with constants (`@Path(ClusterUri.ROOT)`) are kept as expressions and resolved after each sync (`ingest.graph.resolve_routes`). Client method (Java): the verb of the call that receives the literal, directly or via the field / local variable it initialises in the same file (`HttpMethod.X` argument, else a verb+suffix name such as `getMono`/`postAbs`; bare `get`/`put` are not verbs, they are Map methods); one client row per distinct verb; no verb call found (e.g. the path is passed on through another variable or class) -> unknown, matches every method. `related` with a method returns clients of that method or unknown. Literals in `static final` fields and in `@Path` are not client candidates. The symbol list in fusion takes identifier-shaped query words and keywords only (plain words matched classes like `File` and lowered MRR).
 
 ### D13. Error contract (MCP)
@@ -131,7 +133,7 @@ CLI `context-engine repo add <path> [--name]` appends to it. Repo name defaults 
 | 4 | Hybrid Recall@10 ≥ phase-2 Recall@10 + 5 points on full gold set; full-corpus embedding ≤ 4 h on machine A; query p95 ≤ 1.5 s |
 | 5 | On ≥10 sample routes with hand-made answers: `related` server+client precision ≥ 0.8 and recall ≥ 0.8 |
 | 7 | MRR improves vs phase 5 with p95 ≤ 3 s; response always ≤ 16,000 chars |
-| 8 | Fresh install + index + query works on machine A and machine B; daemon RSS ≤ 4 GB on A |
+| 8 | Fresh install + index + query works on machine A (machine B waived 2026-12-09); daemon RSS ≤ 4 GB on A |
 
 ## Risks / Trade-offs
 

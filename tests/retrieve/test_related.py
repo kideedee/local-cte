@@ -92,3 +92,29 @@ def test_symbol_hits_ignore_plain_words(db_root):
     db, _ = db_root
     assert symbol.hits(db, "where is the refund service created", None, None, None, None, None) == []  # plain English words
     assert [h["path"] for h in symbol.hits(db, "who calls RefundService.create", None, None, None, None, None)][:1] == ["RefundService.java"]
+
+
+def test_client_templates_with_constants_and_variables(db_root):
+    db, root = db_root
+    (root / "Paths.java").write_text('package c;\npublic interface Paths { String ITEMS = "refunds/{refundId}/items"; }\n')
+    (root / "TemplateCaller.java").write_text(
+        'package c;\nclass TemplateCaller {\n'
+        '  String BASE;\n'
+        '  void items(String id) {\n'
+        '    String uri = BASE + "/" + Paths.ITEMS.replace("{refundId}", id);\n'  # base + shared constant, in another file
+        '    caller.getUni(uri, headers);\n'
+        '  }\n'
+        '  void changes(String type) {\n'
+        '    String uri = baseUrl + "/refunds/" + type.name() + "/changes";\n'  # variable in the middle of the path
+        '    caller.postUni(uri, body);\n'
+        '  }\n'
+        '  void log(String x) { log.info("refund " + x + " done"); }\n'  # not a path: no client
+        '}\n')
+    subprocess.run(["git", "-C", str(root), "add", "-A"], check=True)
+    sync_repo(db, "r", str(root))
+    items = related.route(db, "r", "GET /refunds/{id}/items")["clients"]
+    assert [(c["literal"], c["method"]) for c in items] == [("/refunds/{refundId}/items", "GET")], items
+    assert related.route(db, "r", "POST /refunds/{id}/items")["clients"] == []  # only a GET call uses it
+    ch = related.route(db, "r", "POST /refunds/{type}/changes")["clients"]
+    assert [(c["literal"], c["method"]) for c in ch] == [("/refunds/{}/changes", "POST")], ch
+    assert not any("done" in (c["literal"] or "") for c in related.route(db, "r", "/refunds")["clients"])

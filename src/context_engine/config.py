@@ -1,6 +1,6 @@
 """Settings and every named constant of the engine.
 
-Paths under the home dir (~/.context-engine, override with CONTEXT_ENGINE_HOME) and the model dir (./models), port, file-selection
+Paths under the home dir (~/.context-engine, override with CONTEXT_ENGINE_HOME) and the model dir (see _models_dir), port, file-selection
 constants (size limit, built-in excludes, generated-file marker), language map, identifier-split regex,
 and reading/writing config.toml (port + [[repos]] name/path registry)."""
 import json, os, re, tomllib
@@ -10,9 +10,20 @@ HOME = Path(os.environ.get("CONTEXT_ENGINE_HOME", "~/.context-engine")).expandus
 CONFIG = HOME / "config.toml"
 DB = HOME / "index.db"
 CACHE_DB = HOME / "embed-cache.db"  # content-addressed vectors; survives index.db rebuilds (design D9)
-# embedding models live in the project's ./models (git-ignored), override with CONTEXT_ENGINE_MODELS
-# shortcut: resolved from the source tree, so a `uv tool install` (phase 8) must set CONTEXT_ENGINE_MODELS or move this
-MODELS_DIR = Path(os.environ.get("CONTEXT_ENGINE_MODELS") or Path(__file__).resolve().parents[2] / "models").expanduser()
+
+
+def _models_dir() -> Path:
+    """Model dir: env CONTEXT_ENGINE_MODELS > config.toml `models_dir` (relative = to config.toml's folder) > ./models beside the source tree (dev checkout) > HOME/models."""
+    if env := os.environ.get("CONTEXT_ENGINE_MODELS"):
+        return Path(env).expanduser()
+    if CONFIG.exists() and (d := tomllib.loads(CONFIG.read_text()).get("models_dir")):
+        p = Path(d).expanduser()
+        return p if p.is_absolute() else CONFIG.parent / p  # relative to config.toml, not to the daemon's working dir
+    dev = Path(__file__).resolve().parents[2] / "models"
+    return dev if dev.is_dir() else HOME / "models"
+
+
+MODELS_DIR = _models_dir()
 LOG = HOME / "daemon.log"
 HOST = "127.0.0.1"  # not configurable: loopback only
 DEFAULT_PORT = 6700
@@ -52,7 +63,7 @@ MODEL_SPECS = {
                                  query_prefix="Instruct: Given a question about a software system, retrieve the code or documentation that answers it\nQuery:"),
 }
 EMBED_MAX_TOKENS = 512  # chunk text is truncated to this many tokens (path + symbol come first)
-EMBED_BATCH = 16  # texts per model call
+EMBED_BATCH = 4  # texts per model call; peak RSS grows with it (16: 4.8 GB cold embed on machine A, 4: about 2 GB, see eval/results/phase8-gate.md)
 EMBED_FLUSH = 64  # texts embedded and committed to the cache together
 KEY_BATCH = 500  # keys per IN (...) query on the cache
 EMBED_POLL_SECONDS = 5
@@ -89,7 +100,9 @@ ROUTE_PARAM = re.compile(r"^(?:\{.*\}|\$\{.*\}|:\w.*|<.*>|%[sd]|\d+)$")  # {id} 
 ROUTE_TOKEN = re.compile(r'"(?:[^"\\]|\\.)*"|[A-Za-z_][\w.]*|[+()]')  # tokens of a Java string-constant expression
 # client call whose name carries the HTTP verb (getMono, postAbs, putFlux ...); bare get/put/delete are Map / List methods, so not matched.
 # A call with an `HttpMethod.X` argument (requestToMono, getFlux) takes X from it instead.
-VERB_CALL = re.compile(r"^(get|post|put|patch|delete|head|options)(Mono|Flux|Abs|Json|WithAccessToken)+$")
+VERB_CALL = re.compile(r"^(get|post|put|patch|delete|head|options)(Mono|Flux|Uni|Multi|Abs|Json|WithAccessToken)+$")
+CONST_NAME = re.compile(r"^(?:[A-Z]\w*\.)*[A-Z][A-Z0-9_]+$")  # CONST or Cls.CONST: a `+` expression with one is a client path candidate
+PATH_KEEPING_CALLS = {"replace", "replaceAll", "formatted", "trim", "toString"}  # `Uri.X.replace("{id}", id)` keeps X's route
 IDENT_PARTS = re.compile(r"[A-Z]+(?=[A-Z][a-z])|[A-Z]?[a-z]+|[A-Z]+|\d+")
 
 
@@ -97,6 +110,7 @@ def load() -> dict:
     cfg = tomllib.loads(CONFIG.read_text()) if CONFIG.exists() else {}
     return {"port": int(cfg.get("port", DEFAULT_PORT)), "repos": cfg.get("repos", []),
             "model": os.environ.get("CONTEXT_ENGINE_MODEL") or cfg.get("model", MODEL), "device": cfg.get("device", "cpu"),
+            "threads": int(os.environ.get("CONTEXT_ENGINE_THREADS") or cfg.get("threads", os.cpu_count() or 4)),
             "rerank": os.environ.get("CONTEXT_ENGINE_RERANK", str(cfg.get("rerank", False))).lower() in ("1", "true", "yes")}
 
 
@@ -104,7 +118,7 @@ def _save(cfg: dict) -> None:
     HOME.mkdir(parents=True, exist_ok=True)
     out = [f"port = {cfg['port']}\n"]
     raw = tomllib.loads(CONFIG.read_text()) if CONFIG.exists() else {}
-    out += [f"{k} = {json.dumps(raw[k])}\n" for k in ("model", "device") if k in raw]
+    out += [f"{k} = {json.dumps(raw[k])}\n" for k in ("model", "device", "threads", "models_dir") if k in raw]
     out += [f"rerank = {str(raw['rerank']).lower()}\n"] if "rerank" in raw else []  # keep user-set keys
     for r in cfg["repos"]:  # json strings are valid TOML basic strings
         out.append(f"\n[[repos]]\nname = {json.dumps(r['name'])}\npath = {json.dumps(r['path'])}\n")

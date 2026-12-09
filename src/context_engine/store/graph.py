@@ -39,7 +39,7 @@ def symbol_chunks(db, exact, prefixes, repos, langs, path_glob, kind, k) -> list
     if path_glob:
         sql += " AND f.path GLOB ?"; args.append(path_glob)
     order = f"s.lname IN ({','.join('?' * len(exact))}) DESC," if exact else ""
-    return db.execute(sql + f" ORDER BY {order} length(s.name), f.path LIMIT ?", args + exact + [k]).fetchall()
+    return db.execute(sql + f" ORDER BY {order} length(s.name), f.repo, f.path, s.start_line LIMIT ?", args + exact + [k]).fetchall()
 
 
 def symbols_named(db, lname) -> list:
@@ -73,6 +73,12 @@ def server_route_exprs(db) -> list:
     """Server routes written with constant expressions: (id, file_id, repo, base, expr, path)."""
     return db.execute("SELECT r.id,r.file_id,f.repo,r.base,r.expr,r.norm FROM routes r JOIN files f ON f.id=r.file_id "
                       "WHERE r.role='server' AND r.expr IS NOT NULL").fetchall()
+
+
+def client_route_templates(db) -> list:
+    """Client routes written as `+` templates: (id, file_id, repo, expr, norm)."""
+    return db.execute("SELECT r.id,r.file_id,f.repo,r.expr,r.norm FROM routes r JOIN files f ON f.id=r.file_id "
+                      "WHERE r.role='client' AND r.expr IS NOT NULL").fetchall()
 
 
 def all_consts(db) -> list:

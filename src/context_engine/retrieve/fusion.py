@@ -16,7 +16,8 @@ def fuse(lists: dict[str, list[dict]]) -> list[dict]:
             e = acc.setdefault((c["repo"], c["path"], c["start_line"], c["end_line"]), {**c, "score": 0.0, "why": []})
             e["score"] += config.RRF_WEIGHTS[signal] / (config.RRF_K + rank)
             e["why"].append(signal)
-    return sorted(acc.values(), key=lambda e: -e["score"])  # stable: ties keep signal order
+    # ties broken by location, so a rebuilt index (new chunk ids, other FTS row order) ranks the same
+    return sorted(acc.values(), key=lambda e: (-e["score"], e["repo"], e["path"], e["start_line"]))
 
 
 def search(db, repo_paths: dict, query, keywords, repos, langs, path_glob, kind, k) -> list[dict]:
