@@ -1,7 +1,7 @@
 ## Context
 
 - Repo state: `uv` skeleton, Python 3.14.3 (`requires-python >=3.14`), no dependencies, no tests.
-- Corpus: many microservice repos, >1M lines total, mixed languages; plus md, docx, pdf, OpenAPI. Queries in English; Vietnamese words in code (comments, strings) are dropped at indexing (scope decision 2026-12-09).
+- Corpus: many microservice repos, >1M lines total, mixed languages; plus config files and OpenAPI. Code only: documents (md, txt, docx, pdf, ...) are not indexed (scope decision 2026-12-09). Queries in English; Vietnamese words in code (comments, strings) are dropped at indexing (scope decision 2026-12-09).
 - Target machines: (A) CPU only, ≥32 GB RAM — primary; (B) CPU + 16 GB GPU — same code, different ONNX execution provider.
 - Runtime must not call external APIs. Models are downloaded once at install.
 - Licences allowed: MIT / Apache-2.0 / BSD. Non-commercial (NC) and custom-terms model licences are excluded.
@@ -75,7 +75,6 @@ CLI `context-engine repo add <path> [--name]` appends to it. Repo name defaults 
 - tree-sitter via `tree-sitter-language-pack`; language from extension map.
 - cAST-style: walk top-level nodes; a function/method/class node ≤ 150 lines is one chunk; larger nodes are split recursively by child nodes; adjacent small siblings (incl. imports/comments) merged until 150 lines. Each chunk records `symbol` (qualified name when available).
 - No grammar / parse error ratio > 30 % → fallback 60-line windows with 10-line overlap.
-- Markdown: split at headings (H1–H3); chunk carries heading path. Sections > 150 lines split by paragraphs.
 - OpenAPI (yaml/json with top-level `openapi` or `swagger` key): one chunk per `path+method` (summary, description, params, schemas referenced by name); line range of the operation in source.
 
 ### D8. Incremental updates (phase 3)
@@ -90,7 +89,7 @@ CLI `context-engine repo add <path> [--name]` appends to it. Repo name defaults 
 ### D9. Semantic layer (phase 4)
 - Runtime: onnxruntime (CPU EP default; CUDA EP when `device = "cuda"` and onnxruntime-gpu installed). fastembed used where it ships the model.
 - Candidates (all MIT/Apache) [F: HF model cards]: multilingual-e5-small (118M, ONNX int8 available), multilingual-e5-base (278M, ONNX int8 available), bge-m3 (567M, ONNX fp32), Qwen3-Embedding-0.6B (596M, fastembed quantized). Excluded: AITeamVN/Vietnamese_Embedding (Vietnamese out of scope since 2026-12-09), jina-code-embeddings (CC-BY-NC), embeddinggemma (Gemma terms).
-- Bake-off on machine A: index throughput (chunks/s), full-corpus index time, query latency, gold-set Recall@10/MRR by kind subset (code/doc/api). Winner = best Recall@10 among models whose full-corpus index time ≤ 4 h; ties → smaller model.
+- Bake-off on machine A: index throughput (chunks/s), full-corpus index time, query latency, gold-set Recall@10/MRR by kind subset (code/api). Winner = best Recall@10 among models whose full-corpus index time ≤ 4 h; ties → smaller model.
 - Vectors: int8-quantised, kept in a content-addressed cache, separate file `~/.context-engine/embed-cache.db`, table `vectors(hash TEXT PRIMARY KEY, vec BLOB, last_used TEXT)`, key = sha1(model_id + embed text) (chunks.hash is the sha1 of the embed text; phase 4 prefixes model_id). The cache survives index.db schema rebuilds and reindex. On file change: re-chunk, reuse vectors whose hash exists, queue only new hashes; prune entries with last_used > 30 days old at daemon start. A rename re-embeds because the path is part of the embed text (accepted). Same idea as Cursor / Continue content-hash caching. Vectors are loaded into one numpy matrix at start; brute-force dot product. [A] ≤150k chunks × 1024 dims int8 ≈ 150 MB, < 50 ms/query.
 - Text embedded = `repo/path` + `symbol` + chunk text, truncated to the model's max tokens.
 
@@ -106,9 +105,8 @@ CLI `context-engine repo add <path> [--name]` appends to it. Repo name defaults 
 - `related` answers: callers/callees of a symbol; server + clients of a route.
 - Implementation notes (phase 5): edges are stored by target name (+ receiver hint) and resolved at query time (receiver class > same file > same repo > other repos); `http` edges are not stored, `related` joins client and server routes on the normalised path, so they are always current whatever indexing order. Server route paths written with constants (`@Path(ClusterUri.ROOT)`) are kept as expressions and resolved after each sync (`ingest.graph.resolve_routes`). Client method (Java): the verb of the call that receives the literal, directly or via the field / local variable it initialises in the same file (`HttpMethod.X` argument, else a verb+suffix name such as `getMono`/`postAbs`; bare `get`/`put` are not verbs, they are Map methods); one client row per distinct verb; no verb call found (e.g. the path is passed on through another variable or class) -> unknown, matches every method. `related` with a method returns clients of that method or unknown. Literals in `static final` fields and in `@Path` are not client candidates. The symbol list in fusion takes identifier-shaped query words and keywords only (plain words matched classes like `File` and lowered MRR).
 
-### D12. Documents (phase 6)
-- docx: `python-docx`, split by Heading styles; pdf: `pypdf` text per page, split by detected numbered/upper-case headings, fallback per page. Line numbers for docs = paragraph index (docx) / page number (pdf), reported with `kind = "doc"` and a `locator` string (`page 12`, `§3.2 Refund policy`).
-- PDF with no text layer → not indexed, listed under `unparsed_files` in `index_status`.
+### D12. Documents (phase 6) — dropped
+Documents are out of scope (2026-12-09): `config.DOC_EXT` files are never indexed (`ingest/select.py`), the Markdown chunker was removed and docx/pdf ingestion is not built.
 
 ### D13. Error contract (MCP)
 - Invalid input (empty `query` and empty `keywords`; `k` outside 1–50; unknown repo name; invalid glob) → `ToolError` with a message naming the bad field and, for repos, the list of known repo names.
@@ -118,9 +116,9 @@ CLI `context-engine repo add <path> [--name]` appends to it. Repo name defaults 
 - Internal exception in a tool → logged with traceback to `~/.context-engine/daemon.log`; client gets `ToolError("internal error, see daemon.log")`.
 
 ### D14. Evaluation harness (phase 0)
-- `eval/gold.jsonl`: `{"id","query","lang":"en","kind":"code|doc|api","answers":[{"repo","path","lines":[s,e]?}]}`. Validator rejects: missing fields, duplicate ids, unknown lang/kind, answer paths that do not exist under the corpus root — failing with file line number, no partial scoring.
+- `eval/gold.jsonl`: `{"id","query","lang":"en","kind":"code|api","answers":[{"repo","path","lines":[s,e]?}]}`. Validator rejects: missing fields, duplicate ids, unknown lang/kind, answer paths that do not exist under the corpus root — failing with file line number, no partial scoring.
 - `eval/run_baseline.py`: for each (query, model ∈ {sonnet, opus}, run ∈ 1..3): `claude -p "<fixed prompt>" --model <m> --max-turns 20 --output-format json --strict-mcp-config --mcp-config eval/empty-mcp.json`, cwd = corpus root (parent of all repos), timeout 300 s. Fixed prompt asks for up to 10 relevant file paths, one per line, most relevant first, nothing else. Results appended to `eval/results/<run-name>.jsonl` (one line per run, raw JSON kept) → resumable; existing (id, model, run) are skipped. Runs in batches of 20 queries; after each batch prints counts and summed tokens/cost, then waits for Enter (or `q`).
-- Quick gate mode (default of `run_baseline.py`; `run_engine.py --quick`): 10 fixed gold queries (`QUICK` in `eval/gold.py`: 3 api, 4 code, 3 doc), Sonnet only, 1 run → `eval/results/baseline-quick.jsonl` (~2 min). Every phase gate compares quick engine/Sonnet+MCP results with this quick baseline. The full baseline (`--full`: all queries × sonnet, opus × 3 runs) runs only when the user asks.
+- Quick gate mode (default of `run_baseline.py`; `run_engine.py --quick`): 10 fixed gold queries (`QUICK` in `eval/gold.py`: code and api, including hard queries), Sonnet only, 1 run → `eval/results/baseline-quick.jsonl` (~2 min). Every phase gate compares quick engine/Sonnet+MCP results with this quick baseline. The full baseline (`--full`: all queries × sonnet, opus × 3 runs) runs only when the user asks.
 - Gate model: every phase gate uses Sonnet for all Claude runs. `run_baseline.py --mcp` runs the same prompt with only the context-engine MCP server (`eval/engine-mcp.json`, `--allowedTools mcp__context-engine`) → `eval/results/sonnet-mcp-quick.jsonl`. In `--mcp` mode the prompt adds one line (`MCP_HINT`) telling Claude to answer `<repo>/<path>`, because `search` returns them as separate fields.
 - `eval/run_engine.py`: calls the engine's search through MCP HTTP for each query (with and without `keywords` if gold provides them) — free and fast; used at every gate.
 - `eval/score.py`: path normalisation (absolute → relative to corpus root; first segment = repo; dedupe, keep first); non-existent paths counted as hallucinations and dropped; metrics per model and per lang/kind subset: file Recall@5, Recall@10, MRR, line-overlap rate (answers with `lines` only), latency p50/p95, mean input/output tokens and cost (from `modelUsage`/`total_cost_usd`; field names confirmed on first real run), error/timeout count (error runs scored as recall 0). Output: markdown table + JSON.
@@ -135,8 +133,8 @@ CLI `context-engine repo add <path> [--name]` appends to it. Repo name defaults 
 | 3 | Edit/add/delete a file → reflected in search within 10 s; kill -9 during indexing → restart yields consistent index (row counts match a fresh rebuild) |
 | 4 | Hybrid Recall@10 ≥ phase-2 Recall@10 + 5 points on full gold set; full-corpus embedding ≤ 4 h on machine A; query p95 ≤ 1.5 s |
 | 5 | On ≥10 sample routes with hand-made answers: `related` server+client precision ≥ 0.8 and recall ≥ 0.8 |
-| 6 | Gold `kind=doc` subset Recall@10 ≥ 0.7 |
-| 7 | MRR improves vs phase 6 with p95 ≤ 3 s; response always ≤ 16,000 chars |
+| 6 | dropped (documents out of scope) |
+| 7 | MRR improves vs phase 5 with p95 ≤ 3 s; response always ≤ 16,000 chars |
 | 8 | Fresh install + index + query works on machine A and machine B; daemon RSS ≤ 4 GB on A |
 
 ## Risks / Trade-offs

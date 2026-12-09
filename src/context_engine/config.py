@@ -26,7 +26,7 @@ LOCK = HOME / "index.lock"  # flock: one index writer at a time (daemon pass or 
 LOCK_WAIT = 30  # seconds `reindex` waits for the lock
 POLL_SECONDS = 5  # incremental scan interval (design D8); 15 if a poll costs > POLL_CPU_LIMIT
 POLL_CPU_LIMIT = 0.2  # seconds of CPU per poll over all repos
-CHUNK_MAX = 150  # max lines of a code / markdown chunk (design D7)
+CHUNK_MAX = 150  # max lines of a code chunk (design D7)
 WIN, OVERLAP = 60, 10  # fallback line windows
 ERR_RATIO = 0.3  # parse-error line share above which tree-sitter output is discarded
 TS_LANGS = {"java": "java"}  # file lang -> tree-sitter grammar; only languages found by eval/inventory.py (inventory-complaint.md)
@@ -59,9 +59,9 @@ VEC_CANDIDATES = 100  # vector hits taken before fusion
 RRF_K = 60
 MD_HEADING = re.compile(r"^(#{1,3})[ \t]+(.+?)[ \t#]*$")  # H1-H3
 OPENAPI_HINT = re.compile(r"""^\s*\{?\s*["']?(openapi|swagger)["']?\s*:""", re.M)  # cheap pre-check before yaml parse
-DOC_EXT = {".md", ".txt", ".rst", ".adoc"}
+DOC_EXT = {".md", ".markdown", ".txt", ".rst", ".adoc", ".pdf", ".docx", ".doc"}  # documents: never indexed (code-only scope)
 LANGS = {".java": "java", ".py": "python", ".js": "javascript", ".ts": "typescript", ".tsx": "typescript", ".go": "go",
-         ".kt": "kotlin", ".xml": "xml", ".yaml": "yaml", ".yml": "yaml", ".json": "json", ".md": "markdown",
+         ".kt": "kotlin", ".xml": "xml", ".yaml": "yaml", ".yml": "yaml", ".json": "json",
          ".sql": "sql", ".properties": "properties", ".sh": "shell", ".gradle": "gradle", ".html": "html"}
 # Vietnamese-only letters (Latin letters with Vietnamese diacritics, đ); words containing one are dropped from indexed/embedded text
 VI_CHAR = re.compile(r"[ăâđêôơưàáảãạằắẳẵặầấẩẫậèéẻẽẹềếểễệìíỉĩịòóỏõọồốổỗộờớởỡợùúủũụừứửữựỳýỷỹỵ]", re.I)

@@ -38,17 +38,7 @@ def test_fallback_windows():
     t = "\n".join(f"l{i}" for i in range(1, 121)) + "\n"
     ch = chunk_file("x.tf", "tf", "code", t)
     assert [(c.start, c.end) for c in ch] == [(1, 60), (51, 110), (101, 120)]
-    assert [(c.start, c.end) for c in chunk_file("e.txt", "txt", "doc", "")] == [(1, 1)]
-
-
-def test_markdown():
-    t = "intro\n# Payments\n## Refunds\n" + "text\n" * 20 + "## Other\nx\n```\n# not heading\n```\n#### deep\ny\n"
-    ch = chunk_file("R.md", "markdown", "doc", t)
-    assert [c.symbol for c in ch] == [None, "Payments > Refunds", "Payments > Other"], ch
-    assert (ch[1].start, ch[1].end) == (3, 23)
-    long = "# T\n" + "para\nmore\n\n" * 80
-    ch = chunk_file("L.md", "markdown", "doc", long)
-    assert len(ch) > 1 and all(c.end - c.start + 1 <= 150 for c in ch) and all(c.symbol == "T" for c in ch)
+    assert [(c.start, c.end) for c in chunk_file("e.tf", "tf", "code", "")] == [(1, 1)]
 
 
 OAS = """openapi: 3.0.0

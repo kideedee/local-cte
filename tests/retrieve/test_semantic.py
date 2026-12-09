@@ -27,14 +27,14 @@ def test_filters_and_incremental_matrix(tmp_path, monkeypatch):
     monkeypatch.setattr(config, "DB", tmp_path / "i.db"); monkeypatch.setattr(config, "CACHE_DB", tmp_path / "c.db")
     monkeypatch.setattr(semantic, "_ix", {"sig": None, "rows": {}, "meta": [], "M": None, "total": 0})
     emb = Fake(); monkeypatch.setattr(embedding, "get", lambda name=None: emb)
-    _repo(tmp_path, "a", {"A.java": "class A { void refund() {} }\n", "a.md": "# Refund\nhow refunds work\n"})
+    _repo(tmp_path, "a", {"A.java": "class A { void refund() {} }\n", "openapi.yaml": "openapi: 3.0.0\npaths:\n  /refunds:\n    post:\n      summary: create refund\n", "a.md": "# Refund docs\n"})
     b = _repo(tmp_path, "b", {"B.java": "class B { void refund() {} }\n"})
     db, cache = store.connect(), store.connect_cache()
     sync.sync_all(db); embed.embed_pass(db, cache, emb)
     H = lambda **f: {(h["repo"], h["path"]) for h in semantic.hits(db, "refund", None, f.get("repos"), f.get("langs"), f.get("g"), f.get("kind"))}
-    assert H() == {("a", "A.java"), ("a", "a.md"), ("b", "B.java")}
-    assert H(repos=["a"]) == {("a", "A.java"), ("a", "a.md")}
-    assert H(kind="doc") == {("a", "a.md")}
+    assert H() == {("a", "A.java"), ("a", "openapi.yaml"), ("b", "B.java")}
+    assert H(repos=["a"]) == {("a", "A.java"), ("a", "openapi.yaml")}
+    assert H(kind="api") == {("a", "openapi.yaml")}
     assert H(g="*.java", repos=["b"]) == {("b", "B.java")}
     assert H(langs=["java"]) == {("a", "A.java"), ("b", "B.java")}
     before, before_rows = semantic._ix["M"].copy(), dict(semantic._ix["rows"])

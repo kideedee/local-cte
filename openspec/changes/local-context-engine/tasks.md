@@ -5,7 +5,7 @@
 
 ## 0. Phase 0 — Evaluation harness and baseline
 
-- [x] 0.1 Create `eval/gold.example.jsonl` (≥5 English lines covering code/doc/api) and `eval/empty-mcp.json` (`{"mcpServers": {}}`)
+- [x] 0.1 Create `eval/gold.example.jsonl` (≥5 English lines covering code/api) and `eval/empty-mcp.json` (`{"mcpServers": {}}`)
 - [x] 0.2 Write `eval/inventory.py`: for a corpus root, list repos, file counts and line counts per language/extension, and detected web frameworks (by manifest deps: pom.xml/build.gradle, package.json, go.mod, requirements/pyproject) — output markdown; used to pick tree-sitter grammars and route extractors
 - [x] 0.3 Write `eval/gold.py` loader + validator (full and `--schema-only` modes) per spec "Gold query set format and validation"
 - [x] 0.4 Write `eval/score.py` (normalisation, hallucination count, Recall@5/10, MRR, line overlap, latency p50/p95, tokens, cost, turns, errors; per model and per lang/kind) with `--selfcheck` asserts ← (verify: selfcheck covers perfect/empty/partial/duplicate/hallucinated/error cases and passes)
@@ -35,7 +35,7 @@
 - [x] 2.1 Add `tree-sitter`, `tree-sitter-language-pack`, `pyyaml`; extension→language map limited to languages found by inventory (0.2) plus md/yaml/json
 - [x] 2.2 AST chunker (cAST-style, 150-line cap, sibling merge, symbol names) with self-check on a fixture file per language present
 - [x] 2.3 Fallback 60/10 window chunker; parse-error ratio check
-- [x] 2.4 Markdown heading chunker with heading path
+- [x] 2.4 Markdown heading chunker with heading path (removed 2026-12-09: documents out of scope)
 - [x] 2.5 OpenAPI per-operation chunker (yaml/json, line ranges, kind=api, invalid file → fallback + warning)
 - [x] 2.6 Replace whole-file units with chunks in the store and lexical query; result grouping by file (≤3 chunks/file); bump schema_version
 - [x] 2.7 GATE: manual boundary check of 30 random chunks (≥28 correct) + engine Recall@10 ≥ phase 1 ← (verify: sample list with verdicts saved in eval/results)
@@ -66,18 +66,16 @@
 - [x] 5.4 `http` edges and `related` tool
 - [x] 5.5 GATE: ≥10 sample routes with hand answers; precision ≥ 0.8 and recall ≥ 0.8 ← (verify: per-route table saved)
 
-## 6. Phase 6 — DOCX/PDF documents
+## 6. Phase 6 — DOCX/PDF documents (dropped 2026-12-09: code only, documents are not indexed)
 
-- [ ] 6.1 Add `python-docx`, `pypdf`; docx heading chunker; pdf heading/page chunker; locators
-- [ ] 6.2 50 MiB limit, no-text-layer and exception handling into `unparsed_files`
-- [ ] 6.3 GATE: gold `kind=doc` Recall@10 ≥ 0.7 ← (verify: doc subset metrics recorded)
+- [x] 6.0 Exclude documents (`config.DOC_EXT`: md, txt, rst, adoc, pdf, docx, doc) from indexing, remove the Markdown chunker and kind `doc`, drop doc queries from the gold set
 
 ## 7. Phase 7 — Ranking and context assembly
 
 - [ ] 7.1 Tune BM25 column weights and fusion on gold set (record before/after)
 - [ ] 7.2 Optional reranker (bge-reranker-v2-m3 int8) behind `rerank` flag; measure MRR and p95; keep default false unless +3 MRR and p95 ≤ 3 s
 - [ ] 7.3 16,000-char response budget with `truncated` flag; dedupe overlapping chunks
-- [ ] 7.4 GATE: MRR improves vs phase 6 with p95 ≤ 3 s; Sonnet+MCP rerun on the QUICK subset compared to the quick baseline ← (verify: final comparison table vs quick baseline)
+- [ ] 7.4 GATE: MRR improves vs phase 5 with p95 ≤ 3 s; Sonnet+MCP rerun on the QUICK subset compared to the quick baseline ← (verify: final comparison table vs quick baseline)
 
 ## 8. Phase 8 — Operations
 

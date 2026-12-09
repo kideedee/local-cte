@@ -12,7 +12,7 @@
 - **THEN** `serve` exits non-zero with "port 6700 in use; set port in config.toml"
 
 ### Requirement: search tool
-The `search` tool SHALL accept `query` (string), `keywords` (list of strings, optional; its description MUST instruct the calling agent to supply likely English identifiers/terms), `repos`, `langs` (lists, optional), `path_glob` (optional), `kind` (`code`|`doc`|`api`, optional), `k` (1–50, default 10), and return `{results: [{repo, path, start_line, end_line, kind, score, why, snippet, locator?}], status: {indexing, stale, last_indexed_at, semantic}, truncated}`.
+The `search` tool SHALL accept `query` (string), `keywords` (list of strings, optional; its description MUST instruct the calling agent to supply likely English identifiers/terms), `repos`, `langs` (lists, optional), `path_glob` (optional), `kind` (`code`|`api`, optional), `k` (1–50, default 10), and return `{results: [{repo, path, start_line, end_line, kind, score, why, snippet, locator?}], status: {indexing, stale, last_indexed_at, semantic}, truncated}`.
 
 #### Scenario: Normal query
 - **WHEN** Claude calls `search(query="chỗ xử lý hoàn tiền", keywords=["refund"])`

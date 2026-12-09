@@ -12,11 +12,11 @@ def test_edit_add_delete(tmp_path, monkeypatch):
     monkeypatch.setattr("context_engine.config.DB", tmp_path / "i.db")
     monkeypatch.setattr("context_engine.config.HOME", tmp_path)
     r = tmp_path / "r"; r.mkdir(); git(r, "init")
-    (r / "A.java").write_text("class A {}\n"); (r / "n.md").write_text("# hi\n")
+    (r / "A.java").write_text("class A {}\n"); (r / "n.yml").write_text("# hi\n")
     git(r, "add", "."); git(r, "-c", "user.name=a", "-c", "user.email=a@b", "commit", "-m", "x")
     db = store.connect()
     assert sync.sync_repo(db, "r", str(r)) == 2 and sync.sync_repo(db, "r", str(r)) == 0
-    (r / "A.java").write_text("class A { int chargebackWindow; }\n"); (r / "B.java").write_text("class B {}\n"); (r / "n.md").unlink()
+    (r / "A.java").write_text("class A { int chargebackWindow; }\n"); (r / "B.java").write_text("class B {}\n"); (r / "n.yml").unlink()
     assert sync.sync_repo(db, "r", str(r)) == 3
     assert set(store.repo_files(db, "r")) == {"A.java", "B.java"}
     assert db.execute("SELECT count(*) FROM chunks_fts WHERE chunks_fts MATCH 'chargebackWindow'").fetchone()[0] == 1

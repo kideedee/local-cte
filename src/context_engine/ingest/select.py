@@ -12,7 +12,9 @@ def overrides(root: str) -> tuple[list, list]:
 
 
 def read_if_indexable(root: str, rel: str, include, exclude) -> str | None:
-    """Return file text, or None when D5 says skip."""
+    """Return file text, or None when D5 says skip. Documents (config.DOC_EXT) are never indexed: code only."""
+    if rel.lower().endswith(tuple(config.DOC_EXT)):
+        return None
     text = sources.read_text(os.path.join(root, rel), config.MAX_SIZE)
     if text is None:
         return None

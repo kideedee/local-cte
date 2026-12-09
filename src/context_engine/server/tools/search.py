@@ -17,7 +17,7 @@ def search(
     repos: list[str] | None = None,
     langs: list[str] | None = None,
     path_glob: str | None = None,
-    kind: Literal["code", "doc", "api"] | None = None,
+    kind: Literal["code", "api"] | None = None,
     k: int = 10,
 ) -> dict:
     """Search all indexed repos; returns ranked chunks {repo, path, start_line, end_line, symbol, kind, score, why, snippet}, grouped by file (<=3 chunks per file)."""
@@ -29,8 +29,8 @@ def search(
     bad = [r for r in repos or [] if r not in known]
     if bad:
         raise ToolError(f"unknown repo: {', '.join(bad)}; known: {', '.join(known)}")
-    if kind not in (None, "code", "doc", "api"):
-        raise ToolError("kind must be one of code, doc, api")
+    if kind not in (None, "code", "api"):
+        raise ToolError("kind must be one of code, api")
     if path_glob is not None and (not path_glob.strip() or path_glob.count("[") != path_glob.count("]")):
         raise ToolError(f"path_glob is not a valid glob: {path_glob}")
     db = store.connect()

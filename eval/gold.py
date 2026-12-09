@@ -3,7 +3,7 @@ import json, sys, argparse
 from pathlib import Path
 
 LANGS = {"en"}  # queries are English only (vi / mix dropped)
-KINDS = {"code", "doc", "api"}
+KINDS = {"code", "api"}  # documents are not indexed (code-only scope)
 
 
 def _check(o, seen, corpus):
@@ -41,8 +41,8 @@ def _check(o, seen, corpus):
     return None
 
 
-# quick gate subset: 3 api, 4 code, 3 doc queries of gold.jsonl
-QUICK = {"q031", "q035", "q038", "q003", "q006", "q007", "q011", "q042", "q046", "q049"}
+# quick gate subset: 7 code + 3 api, mostly medium/hard (multi-file, relation, misleading names) so it is not saturated
+QUICK = {"q006", "q029", "q101", "q108", "q113", "q114", "q116", "q102", "q122", "q125"}
 
 
 def load(path, corpus=None, quick=False):

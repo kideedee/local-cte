@@ -17,26 +17,27 @@ def test_index_search_delete(tmp_path, monkeypatch):
     body[210:215] = ["chargeback"] * 5
     (r / "Svc.java").write_text("class Svc {\n" + "\n".join(f"  void m{i}() {{ int x{i}; }}" for i in range(300))
                                 + "\n  void getRefundById() {}\n  // chargeback\n}\n")
-    (r / "notes.txt").write_text("\n".join(body) + "\n")
-    (r / "vi.md").write_text("Chính sách hoàn tiền cho khách\n")
+    (r / "notes.tf").write_text("\n".join(body) + "\n")
+    (r / "vi.java").write_text("// Chính sách hoàn tiền cho khách\n")
+    (r / "README.md").write_text("refund chargeback docs\n")  # documents are not indexed
     subprocess.run(["git", "-C", str(r), "add", "-A"], check=True)
     monkeypatch.setattr(config, "HOME", tmp_path)
     monkeypatch.setattr(config, "DB", tmp_path / "t.db")
     db = store.connect()
-    assert sync_repo(db, "repo", str(r)) == 3
+    assert sync_repo(db, "repo", str(r)) == 3 and "README.md" not in store.repo_files(db, "repo")
     paths = {"repo": str(r)}
     S = lambda q, kw=None, **f: search(db, paths, q, kw, f.get("repos"), None, f.get("g"), f.get("kind"), 10)
     assert [x["path"] for x in S("refund")] == ["Svc.java"]                      # identifier split
     assert S("hoan tien") == [] and S("chinh sach") == []  # Vietnamese words are not indexed
     S('NOT "a" OR (b*')                                                          # operators: no FTS error
     hs = S("chargeback")
-    assert {x["path"] for x in hs} == {"Svc.java", "notes.txt"}, hs
-    h = next(x for x in hs if x["path"] == "notes.txt")
+    assert {x["path"] for x in hs} == {"Svc.java", "notes.tf"}, hs
+    h = next(x for x in hs if x["path"] == "notes.tf")
     assert h["start_line"] <= 211 and h["end_line"] >= 215 and h["end_line"] - h["start_line"] < config.WIN, h
     j = S("getRefundById")[0]
     assert j["symbol"].startswith("Svc") and "getRefundById" in j["snippet"], j     # last chunk of the class
     assert len(S("void")) <= 3 and len({x["path"] for x in S("void")}) == 1  # <=3 chunks per file
-    assert S("refund", kind="doc") == [] and S("refund", g="*.md") == [] and len(S("refund", g="*.java")) >= 1
+    assert S("refund", kind="api") == [] and S("refund", g="*.md") == [] and len(S("refund", g="*.java")) >= 1
     assert S("refund", repos=["nope"]) == []
     store.delete_repo(db, "repo"); db.commit()
     assert store.file_count(db) == 0 and S("refund") == []

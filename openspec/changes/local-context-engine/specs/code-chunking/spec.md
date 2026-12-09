@@ -25,12 +25,12 @@ Files with no supported grammar, or whose parse tree has error nodes covering mo
 - **WHEN** a `.tf` file is indexed and no grammar maps to it
 - **THEN** it is split into windows 1–60, 51–110, …
 
-### Requirement: Markdown chunking
-Markdown files SHALL be split at H1–H3 headings; each chunk records its heading path (e.g. `Payments > Refunds`). Sections longer than 150 lines MUST be split at blank-line paragraph boundaries.
+### Requirement: Code only, documents are not indexed
+The engine SHALL index source code and the files that ship with it (xml, yaml, properties, Dockerfile, extensionless files) and MUST NOT index documents: `.md`, `.markdown`, `.txt`, `.rst`, `.adoc`, `.pdf`, `.docx`, `.doc` (scope decision 2026-12-09).
 
-#### Scenario: Heading path
-- **WHEN** a README has `# Payments` then `## Refunds` with 20 lines of text
-- **THEN** one chunk covers the Refunds section with heading path `Payments > Refunds`
+#### Scenario: README skipped
+- **WHEN** a repo contains `README.md` and `src/Refund.java`
+- **THEN** only `src/Refund.java` is indexed and a search for words of the README returns nothing from it
 
 ### Requirement: OpenAPI chunking
 YAML or JSON files with a top-level `openapi` or `swagger` key SHALL produce one chunk per path+method containing method, path, summary, description, parameter names and referenced schema names, with the source line range of that operation and `kind = "api"`.
