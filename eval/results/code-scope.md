@@ -16,3 +16,11 @@ Index: 1,528 files (no documents), 1,865 chunks. Engine: hybrid BM25 + Qwen3 + s
 
 - Engine alone is weakest on api questions phrased without route words (quick api R@10 0.333); Sonnet + engine reaches 1.0 because it adds its own keywords.
 - The full 41-query baseline (`run_baseline.py --full`, Sonnet + Opus × 3 = 246 runs, roughly $25-30 and ~50 min) was not run: only on request. The earlier full baseline (eval/results/baseline.*) covers the old 18-query set.
+
+## Tokens per query (all kinds: uncached input + cache read + cache write + output; score.py since 2026-12-09)
+
+| run | set | total tokens/query |
+|---|---|---|
+| Sonnet, no MCP (`baseline-quick`) | quick 10 | 209,764 |
+| Sonnet + engine (`sonnet-mcp-quick`) | quick 10 | 112,580 (-46%) |
+| Sonnet + engine, phase 7 (`sonnet-mcp-phase7-quick`) | quick 10 | 113,277 |

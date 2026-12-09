@@ -60,10 +60,13 @@ def score_run(rec, g, corpus, exists):
 
 
 def usage(rec):
+    """(uncached input, output, cost, turns, cache-read input, cache-write input) tokens of a Claude run.
+    Most of what Claude reads arrives as cache reads, so token totals must include both cache columns."""
     raw = rec.get("raw") or {}
-    mu = (raw.get("modelUsage") or {}).values()
-    return (sum(u.get("inputTokens", 0) for u in mu), sum(u.get("outputTokens", 0) for u in mu),
-            raw.get("total_cost_usd") or 0.0, raw.get("num_turns") or 0)
+    mu = list((raw.get("modelUsage") or {}).values())
+    tok = lambda k: sum(u.get(k, 0) for u in mu)
+    return (tok("inputTokens"), tok("outputTokens"), raw.get("total_cost_usd") or 0.0, raw.get("num_turns") or 0,
+            tok("cacheReadInputTokens"), tok("cacheCreationInputTokens"))
 
 
 def pct(xs, q):
@@ -84,6 +87,8 @@ def aggregate(rows):
             "line_overlap": (sum(m["lines_hit"] for _, m in rows if m["has_lines"]) / lt) if lt else None,
             "lat_p50": pct(d, .5), "lat_p95": pct(d, .95),
             "in_tok": mean(lambda r, m: usage(r)[0]), "out_tok": mean(lambda r, m: usage(r)[1]),
+            "cache_read_tok": mean(lambda r, m: usage(r)[4]), "cache_write_tok": mean(lambda r, m: usage(r)[5]),
+            "total_tok": mean(lambda r, m: (lambda u: u[0] + u[1] + u[4] + u[5])(usage(r))),
             "cost": mean(lambda r, m: usage(r)[2]), "turns": mean(lambda r, m: usage(r)[3]),
             "errors": sum(m["error"] for _, m in rows), "halluc": sum(m["halluc"] for _, m in rows)}
 
@@ -100,12 +105,13 @@ def summarize(recs, golds, corpus, exists):
 
 def table(s):
     f = lambda v, p=3: "-" if v is None else f"{v:.{p}f}"
-    out = ["| model | subset | runs | R@5 | R@10 | MRR | line | p50 s | p95 s | in tok | out tok | cost $ | turns | err | halluc |",
-           "|" + "---|" * 15]
+    out = ["| model | subset | runs | R@5 | R@10 | MRR | line | p50 s | p95 s | in tok | cache rd tok | cache wr tok | out tok | total tok | cost $ | turns | err | halluc |",
+           "|" + "---|" * 18]
     for k, a in s.items():
         m, sub = k.split("|")
         out.append(f"| {m} | {sub} | {a['runs']} | {f(a['recall5'])} | {f(a['recall10'])} | {f(a['mrr'])} | {f(a['line_overlap'])} "
-                   f"| {f(a['lat_p50'], 1)} | {f(a['lat_p95'], 1)} | {a['in_tok']:.0f} | {a['out_tok']:.0f} | {a['cost']:.3f} "
+                   f"| {f(a['lat_p50'], 1)} | {f(a['lat_p95'], 1)} | {a['in_tok']:.0f} | {a['cache_read_tok']:.0f} | {a['cache_write_tok']:.0f} "
+                   f"| {a['out_tok']:.0f} | {a['total_tok']:.0f} | {a['cost']:.3f} "
                    f"| {a['turns']:.1f} | {a['errors']} | {a['halluc']} |")
     return "\n".join(out)
 
@@ -134,10 +140,11 @@ def selfcheck():
     assert (m["lines_hit"], m["lines_total"], m["has_lines"]) == (1, 1, True), m
     m = score_run({"results": [{"repo": "a", "path": "x.py", "lines": [21, 30]}]}, g, "/c", ex)
     assert m["lines_hit"] == 0, m
-    rows = [({"duration": 1, "raw": {"total_cost_usd": 1, "num_turns": 2, "modelUsage": {"m": {"inputTokens": 10, "outputTokens": 5}}}},
+    rows = [({"duration": 1, "raw": {"total_cost_usd": 1, "num_turns": 2, "modelUsage": {"m": {"inputTokens": 10, "outputTokens": 5, "cacheReadInputTokens": 100, "cacheCreationInputTokens": 20}}}},
              run("a/x.py\na/y.py")), ({"duration": 3, "error": "timeout"}, run("", error="timeout"))]
     a = aggregate(rows)
     assert (a["recall10"], a["errors"], a["in_tok"], a["cost"], a["turns"]) == (0.5, 1, 5, 0.5, 1), a
+    assert (a["cache_read_tok"], a["cache_write_tok"], a["total_tok"]) == (50, 10, 67.5), a  # all token kinds, per run
     assert pct([1, 2, 3, 4], .5) in (2, 3) and pct([], .5) is None
     print("selfcheck ok")
 

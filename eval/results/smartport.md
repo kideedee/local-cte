@@ -4,7 +4,7 @@ Corpus: /Users/sonvuquang/Projects/smartport, 15 nested git repos (root-common, 
 CONTEXT_ENGINE_HOME=~/.context-engine-smartport (port 6712): 1,556 files (1,288 Java), 1,986 chunks, Qwen3 vectors.
 Test sets: eval/gold-smartport.jsonl (60 queries: 48 code, 12 api) and eval/routes-smartport.jsonl (33 routes,
 38 locations), written by the user. For scoring, `smartport/<sub-repo>/<path>` was split into repo `<sub-repo>` +
-path in temporary copies (answers unchanged). `GET /bills/archive` (no expected locations) was asked with
+path in eval/gold-smartport-repos.jsonl / eval/routes-smartport-repos.jsonl (answers unchanged; use these to re-score). `GET /bills/archive` (no expected locations) was asked with
 repo `smp-billing`. All 60 queries and 38 route locations validate against the corpus.
 
 ## Engine direct (engine-smartport.*)
