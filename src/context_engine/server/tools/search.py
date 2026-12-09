@@ -3,7 +3,7 @@ from typing import Annotated, Literal
 from pydantic import Field
 from mcp.server.mcpserver.exceptions import ToolError
 from ... import config, store
-from ...retrieve import fusion, semantic
+from ...retrieve import assemble, fusion, semantic
 from ...ingest import STATE
 from ..mcp_app import mcp, tool_errors
 
@@ -39,5 +39,6 @@ def search(
         last, sem = store.last_scan_any(db), semantic.status(db)
     finally:
         db.close()
-    return {"results": results, "truncated": False,
-            "status": {"indexing": STATE["indexing"], "stale": bool(STATE["errors"]), "last_indexed_at": last, "semantic": sem}}
+    status = {"indexing": STATE["indexing"], "stale": bool(STATE["errors"]), "last_indexed_at": last, "semantic": sem}
+    results, truncated = assemble.fit(results, status)
+    return {"results": results, "truncated": truncated, "status": status}

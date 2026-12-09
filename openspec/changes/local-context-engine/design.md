@@ -105,9 +105,6 @@ CLI `context-engine repo add <path> [--name]` appends to it. Repo name defaults 
 - `related` answers: callers/callees of a symbol; server + clients of a route.
 - Implementation notes (phase 5): edges are stored by target name (+ receiver hint) and resolved at query time (receiver class > same file > same repo > other repos); `http` edges are not stored, `related` joins client and server routes on the normalised path, so they are always current whatever indexing order. Server route paths written with constants (`@Path(ClusterUri.ROOT)`) are kept as expressions and resolved after each sync (`ingest.graph.resolve_routes`). Client method (Java): the verb of the call that receives the literal, directly or via the field / local variable it initialises in the same file (`HttpMethod.X` argument, else a verb+suffix name such as `getMono`/`postAbs`; bare `get`/`put` are not verbs, they are Map methods); one client row per distinct verb; no verb call found (e.g. the path is passed on through another variable or class) -> unknown, matches every method. `related` with a method returns clients of that method or unknown. Literals in `static final` fields and in `@Path` are not client candidates. The symbol list in fusion takes identifier-shaped query words and keywords only (plain words matched classes like `File` and lowered MRR).
 
-### D12. Documents (phase 6) — dropped
-Documents are out of scope (2026-12-09): `config.DOC_EXT` files are never indexed (`ingest/select.py`), the Markdown chunker was removed and docx/pdf ingestion is not built.
-
 ### D13. Error contract (MCP)
 - Invalid input (empty `query` and empty `keywords`; `k` outside 1–50; unknown repo name; invalid glob) → `ToolError` with a message naming the bad field and, for repos, the list of known repo names.
 - Index not ready: search returns available results plus `status = {indexing, stale, last_indexed_at, semantic: "ready"|"building"|"unavailable"}`. Never blocks waiting for indexing.
@@ -133,7 +130,6 @@ Documents are out of scope (2026-12-09): `config.DOC_EXT` files are never indexe
 | 3 | Edit/add/delete a file → reflected in search within 10 s; kill -9 during indexing → restart yields consistent index (row counts match a fresh rebuild) |
 | 4 | Hybrid Recall@10 ≥ phase-2 Recall@10 + 5 points on full gold set; full-corpus embedding ≤ 4 h on machine A; query p95 ≤ 1.5 s |
 | 5 | On ≥10 sample routes with hand-made answers: `related` server+client precision ≥ 0.8 and recall ≥ 0.8 |
-| 6 | dropped (documents out of scope) |
 | 7 | MRR improves vs phase 5 with p95 ≤ 3 s; response always ≤ 16,000 chars |
 | 8 | Fresh install + index + query works on machine A and machine B; daemon RSS ≤ 4 GB on A |
 

@@ -4,7 +4,7 @@ Claude Code finds context with grep/glob/read only. That works when the agent kn
 
 ## What Changes
 
-The work is delivered in gated phases (0–8). Each phase runs end to end and must pass its gate (measured on the project's own gold query set) before the next phase starts.
+The work is delivered in gated phases (0–5, 7–8; there is no phase 6). Each phase runs end to end and must pass its gate (measured on the project's own gold query set) before the next phase starts.
 
 - Phase 0: evaluation harness — gold query set format, scoring (Recall@5/10, MRR, line overlap, latency, tokens), baseline runner for plain Claude Code (Sonnet and Opus), engine-direct runner.
 - Phase 1: long-lived local daemon serving MCP over streamable HTTP; repo registry; file walk with junk/generated filter; single SQLite store with FTS5 BM25 over whole files; line localisation by term density; `search` and `index_status` tools.
@@ -12,7 +12,6 @@ The work is delivered in gated phases (0–8). Each phase runs end to end and mu
 - Phase 3: incremental updates (stat polling + content hash), per-file transactions, crash-safe resume.
 - Phase 4: local ONNX embeddings (CPU default, CUDA optional), in-RAM int8 vector search, RRF fusion with BM25; model chosen by measured bake-off.
 - Phase 5: symbol table and edges (import, call, inheritance) per repo; cross-service edges via HTTP routes (OpenAPI + framework decorators) matched to client URL literals; `related` tool.
-- Phase 6: dropped — code only, documents (md, txt, docx, pdf) are not indexed.
 - Phase 7: ranking and context assembly — fusion weights, optional local reranker (only if measured gain), dedup, output budget.
 - Phase 8: packaging (`uv tool install`), model download command, resource limits for both target machines, operator docs.
 

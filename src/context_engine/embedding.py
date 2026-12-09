@@ -103,3 +103,36 @@ def get(name: str | None = None) -> Embedder | None:
         if name not in _loaded:
             _loaded[name] = Embedder(name, cfg["device"])
         return _loaded[name]
+
+
+class Reranker:
+    """Cross-encoder (design D10): one relevance score per (query, text) pair, higher = more relevant."""
+    def __init__(self, name: str, device: str = "cpu"):
+        import onnxruntime as ort
+        from tokenizers import Tokenizer
+        graph, tok = _paths(name)
+        self.tok = Tokenizer.from_file(tok)
+        self.tok.enable_truncation(config.EMBED_MAX_TOKENS)
+        self.tok.enable_padding(pad_id=self.tok.token_to_id("<pad>") or 0, pad_token="<pad>")
+        so = ort.SessionOptions()
+        so.intra_op_num_threads = os.cpu_count() or 4
+        self.sess = ort.InferenceSession(graph, so, providers=(["CUDAExecutionProvider"] if device == "cuda" else []) + ["CPUExecutionProvider"])
+        self.inputs = {i.name for i in self.sess.get_inputs()}
+
+    def score(self, query: str, texts: list[str]) -> list[float]:
+        out: list[float] = []
+        for b in range(0, len(texts), config.EMBED_BATCH):
+            enc = self.tok.encode_batch([(query, t) for t in texts[b:b + config.EMBED_BATCH]])
+            feed = {"input_ids": np.array([e.ids for e in enc], dtype=np.int64), "attention_mask": np.array([e.attention_mask for e in enc], dtype=np.int64)}
+            out += [float(x) for x in self.sess.run(None, {k: v for k, v in feed.items() if k in self.inputs})[0].reshape(len(enc), -1)[:, 0]]
+        return out
+
+
+def get_reranker() -> Reranker | None:
+    """Process-wide Reranker, or None when its files are missing."""
+    if not available(config.RERANK_MODEL):
+        return None
+    with _lock:
+        if config.RERANK_MODEL not in _loaded:
+            _loaded[config.RERANK_MODEL] = Reranker(config.RERANK_MODEL, config.load()["device"])
+        return _loaded[config.RERANK_MODEL]

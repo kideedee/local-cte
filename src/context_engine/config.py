@@ -44,6 +44,9 @@ MODEL_SPECS = {
                                  files=[], pooling="mean", query_prefix="query: ", doc_prefix="passage: ", licence="MIT"),
     "bge-m3": dict(repo="BAAI/bge-m3", graph="onnx/model.onnx", tokenizer="onnx/tokenizer.json",
                    files=["onnx/model.onnx_data", "onnx/Constant_7_attr__value"], pooling="cls", query_prefix="", doc_prefix="", licence="MIT"),
+    # cross-encoder reranker (phase 7, design D10); community ONNX conversion of BAAI/bge-reranker-v2-m3, int8 = 571 MB; licence inherited from BAAI
+    "bge-reranker-v2-m3": dict(repo="onnx-community/bge-reranker-v2-m3-ONNX", graph="onnx/model_int8.onnx", tokenizer="tokenizer.json",
+                               files=[], licence="Apache-2.0 (BAAI/bge-reranker-v2-m3)"),
     "qwen3-embedding-0.6b": dict(repo="onnx-community/Qwen3-Embedding-0.6B-ONNX", graph="onnx/model_int8.onnx", tokenizer="tokenizer.json",
                                  files=[], pooling="last", doc_prefix="", licence="Apache-2.0 (base model Qwen/Qwen3-Embedding-0.6B; the ONNX repo declares none)",
                                  query_prefix="Instruct: Given a question about a software system, retrieve the code or documentation that answers it\nQuery:"),
@@ -57,6 +60,12 @@ TOUCH_SECONDS = 3600  # how often the worker refreshes last_used of cached vecto
 CACHE_PRUNE_DAYS = 30  # vectors unused this long are dropped at daemon start
 VEC_CANDIDATES = 100  # vector hits taken before fusion
 RRF_K = 60
+RRF_WEIGHTS = {"bm25": 0.5, "vec": 2.0, "sym": 1.0}  # per-list weight in fusion, tuned in phase 7 (eval/results/phase7-gate.md; sym 0.5-2 makes no difference)
+BM25_WEIGHTS = (2.0, 1.0, 0.5)  # FTS columns path, body, idents (design D6)
+RERANK_MODEL = "bge-reranker-v2-m3"
+RERANK_TOP = 20  # fused chunks sent to the reranker
+RERANK_CHARS = 2000  # chunk text given to the reranker (it truncates to EMBED_MAX_TOKENS tokens anyway)
+RESPONSE_CHARS = 16000  # whole serialized `search` response (design D10)
 MD_HEADING = re.compile(r"^(#{1,3})[ \t]+(.+?)[ \t#]*$")  # H1-H3
 OPENAPI_HINT = re.compile(r"""^\s*\{?\s*["']?(openapi|swagger)["']?\s*:""", re.M)  # cheap pre-check before yaml parse
 DOC_EXT = {".md", ".markdown", ".txt", ".rst", ".adoc", ".pdf", ".docx", ".doc"}  # documents: never indexed (code-only scope)
@@ -87,14 +96,16 @@ IDENT_PARTS = re.compile(r"[A-Z]+(?=[A-Z][a-z])|[A-Z]?[a-z]+|[A-Z]+|\d+")
 def load() -> dict:
     cfg = tomllib.loads(CONFIG.read_text()) if CONFIG.exists() else {}
     return {"port": int(cfg.get("port", DEFAULT_PORT)), "repos": cfg.get("repos", []),
-            "model": os.environ.get("CONTEXT_ENGINE_MODEL") or cfg.get("model", MODEL), "device": cfg.get("device", "cpu")}
+            "model": os.environ.get("CONTEXT_ENGINE_MODEL") or cfg.get("model", MODEL), "device": cfg.get("device", "cpu"),
+            "rerank": os.environ.get("CONTEXT_ENGINE_RERANK", str(cfg.get("rerank", False))).lower() in ("1", "true", "yes")}
 
 
 def _save(cfg: dict) -> None:
     HOME.mkdir(parents=True, exist_ok=True)
     out = [f"port = {cfg['port']}\n"]
     raw = tomllib.loads(CONFIG.read_text()) if CONFIG.exists() else {}
-    out += [f"{k} = {json.dumps(raw[k])}\n" for k in ("model", "device") if k in raw]  # keep user-set keys
+    out += [f"{k} = {json.dumps(raw[k])}\n" for k in ("model", "device") if k in raw]
+    out += [f"rerank = {str(raw['rerank']).lower()}\n"] if "rerank" in raw else []  # keep user-set keys
     for r in cfg["repos"]:  # json strings are valid TOML basic strings
         out.append(f"\n[[repos]]\nname = {json.dumps(r['name'])}\npath = {json.dumps(r['path'])}\n")
     CONFIG.write_text("".join(out))

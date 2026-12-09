@@ -66,16 +66,14 @@
 - [x] 5.4 `http` edges and `related` tool
 - [x] 5.5 GATE: ≥10 sample routes with hand answers; precision ≥ 0.8 and recall ≥ 0.8 ← (verify: per-route table saved)
 
-## 6. Phase 6 — DOCX/PDF documents (dropped 2026-12-09: code only, documents are not indexed)
-
-- [x] 6.0 Exclude documents (`config.DOC_EXT`: md, txt, rst, adoc, pdf, docx, doc) from indexing, remove the Markdown chunker and kind `doc`, drop doc queries from the gold set
+- [x] 5.6 Code-only scope (2026-12-09): exclude documents (`config.DOC_EXT`: md, txt, rst, adoc, pdf, docx, doc) from indexing, remove the Markdown chunker and kind `doc`, drop doc queries from the gold set
 
 ## 7. Phase 7 — Ranking and context assembly
 
-- [ ] 7.1 Tune BM25 column weights and fusion on gold set (record before/after)
-- [ ] 7.2 Optional reranker (bge-reranker-v2-m3 int8) behind `rerank` flag; measure MRR and p95; keep default false unless +3 MRR and p95 ≤ 3 s
-- [ ] 7.3 16,000-char response budget with `truncated` flag; dedupe overlapping chunks
-- [ ] 7.4 GATE: MRR improves vs phase 5 with p95 ≤ 3 s; Sonnet+MCP rerun on the QUICK subset compared to the quick baseline ← (verify: final comparison table vs quick baseline)
+- [x] 7.1 Tune BM25 column weights and fusion on gold set (record before/after)
+- [x] 7.2 Optional reranker (bge-reranker-v2-m3 int8) behind `rerank` flag; measure MRR and p95; keep default false unless +3 MRR and p95 ≤ 3 s — measured: MRR 0.742 → 0.740, p95 8.8 s, kept off
+- [x] 7.3 16,000-char response budget with `truncated` flag; dedupe overlapping chunks
+- [x] 7.4 GATE: MRR improves vs phase 5 with p95 ≤ 3 s; Sonnet+MCP rerun on the QUICK subset compared to the quick baseline ← (verify: final comparison table vs quick baseline)
 
 ## 8. Phase 8 — Operations
 

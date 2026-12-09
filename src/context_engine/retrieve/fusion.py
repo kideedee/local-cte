@@ -2,7 +2,7 @@
 (a file ranks by its best chunk, at most FILE_CHUNKS chunks per file, k files) and snippets. `why` lists the contributing signals."""
 import logging, os
 from .. import config
-from . import lexical, semantic, symbol
+from . import assemble, lexical, rerank, semantic, symbol
 from .localise import snippet
 
 log = logging.getLogger("context_engine")
@@ -14,7 +14,7 @@ def fuse(lists: dict[str, list[dict]]) -> list[dict]:
     for signal, chunks in lists.items():
         for rank, c in enumerate(chunks, 1):
             e = acc.setdefault((c["repo"], c["path"], c["start_line"], c["end_line"]), {**c, "score": 0.0, "why": []})
-            e["score"] += 1 / (config.RRF_K + rank)
+            e["score"] += config.RRF_WEIGHTS[signal] / (config.RRF_K + rank)
             e["why"].append(signal)
     return sorted(acc.values(), key=lambda e: -e["score"])  # stable: ties keep signal order
 
@@ -28,8 +28,14 @@ def search(db, repo_paths: dict, query, keywords, repos, langs, path_glob, kind,
         lists["vec"] = semantic.hits(db, query, keywords, repos, langs, path_glob, kind)
     except Exception:  # a broken model must not take lexical search down
         log.exception("semantic search failed, using bm25 only")
+    fused = fuse(lists)
+    if config.load()["rerank"]:
+        try:
+            fused = rerank.rerank(fused, query + " " + " ".join(keywords or []), repo_paths)
+        except Exception:
+            log.exception("rerank failed, keeping fused order")
     files: dict = {}
-    for c in fuse(lists):
+    for c in assemble.dedupe(fused):
         files.setdefault((c["repo"], c["path"]), []).append(c)
     out = []
     for (repo, rel), chunks in list(files.items())[:k]:

@@ -1,4 +1,5 @@
 """`chunks` + `chunks_fts` tables: insert chunks of a file, BM25-ranked chunk search with repo / lang / kind / path filters."""
+from .. import config
 
 
 def insert_chunks(db, file_id, path_words, chunks) -> None:
@@ -11,7 +12,8 @@ def insert_chunks(db, file_id, path_words, chunks) -> None:
 
 def fts_search(db, toks, repos, langs, path_glob, kind, k) -> list:
     """bm25-ranked chunk rows (repo, path, lang, kind, score, start_line, end_line, symbol); lower score = better."""
-    sql = ("SELECT f.repo,f.path,f.lang,c.kind,bm25(chunks_fts,2.0,1.0,0.5) s,c.start_line,c.end_line,c.symbol FROM chunks_fts "
+    w = config.BM25_WEIGHTS
+    sql = (f"SELECT f.repo,f.path,f.lang,c.kind,bm25(chunks_fts,{w[0]},{w[1]},{w[2]}) s,c.start_line,c.end_line,c.symbol FROM chunks_fts "
            "JOIN chunks c ON c.id=chunks_fts.rowid JOIN files f ON f.id=c.file_id WHERE chunks_fts MATCH ?")
     args: list = [" OR ".join(f'"{t}"' for t in toks)]
     for col, vals in (("f.repo", repos), ("f.lang", langs)):
