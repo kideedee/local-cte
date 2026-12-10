@@ -45,3 +45,21 @@ def test_filters_and_incremental_matrix(tmp_path, monkeypatch):
     rows, M = semantic._ix["rows"], semantic._ix["M"]
     assert len(rows) == len(before) + 1  # old rows copied from the previous matrix, one new row
     assert all(np.array_equal(M[rows[k]], before[j]) for k, j in before_rows.items())
+
+
+def test_path_glob_same_as_lexical(tmp_path, monkeypatch):
+    from context_engine.retrieve import lexical
+    monkeypatch.setattr(config, "HOME", tmp_path); monkeypatch.setattr(config, "CONFIG", tmp_path / "config.toml")
+    monkeypatch.setattr(config, "DB", tmp_path / "i.db"); monkeypatch.setattr(config, "CACHE_DB", tmp_path / "c.db")
+    monkeypatch.setattr(semantic, "_ix", {"sig": None, "rows": {}, "meta": [], "M": None, "total": 0})
+    emb = Fake(); monkeypatch.setattr(embedding, "get", lambda name=None: emb)
+    r = _repo(tmp_path, "a", {"A.java": "class A { void refund() {} }\n"})
+    (r / "src" / "x").mkdir(parents=True)
+    (r / "src" / "B.java").write_text("class B { void refund() {} }\n"); (r / "src" / "x" / "C.java").write_text("class C { void refund() {} }\n")
+    subprocess.run(["git", "-C", str(r), "add", "-A"], check=True)
+    db, cache = store.connect(), store.connect_cache()
+    sync.sync_all(db); embed.embed_pass(db, cache, emb)
+    for g in ("*.java", "src/*.java", "src/**/*.java", "A.java", "*/x/*"):
+        vec = {h["path"] for h in semantic.hits(db, "refund", None, None, None, g, None)}
+        lex = {h["path"] for h in lexical.hits(db, ["refund"], None, None, g, None)}
+        assert vec == lex, (g, vec, lex)

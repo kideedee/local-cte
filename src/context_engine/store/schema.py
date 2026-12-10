@@ -1,10 +1,9 @@
 """Table definitions and the schema version check: on version mismatch drop everything and rebuild (index data is derived)."""
 import sqlite3
 
-SCHEMA_VERSION = "8"  # 8: client path templates (`+` concatenations, constants), getUni/postUni verbs; 7: regular FTS5 table (contentless_delete never decremented the BM25 row/token totals on delete); 6: client route methods; 5: code graph tables; 4: Vietnamese words dropped from indexed text
+SCHEMA_VERSION = "9"  # 9: unused `repos` table dropped; 8: client path templates (`+` concatenations, constants), getUni/postUni verbs; 7: regular FTS5 table (contentless_delete never decremented the BM25 row/token totals on delete); 6: client route methods; 5: code graph tables; 4: Vietnamese words dropped from indexed text
 CACHE_VERSION = 1  # embed-cache.db (PRAGMA user_version); separate from index.db so rebuilds never drop vectors
 SCHEMA = """
-CREATE TABLE repos(name TEXT PRIMARY KEY, path TEXT NOT NULL, added_at TEXT);
 CREATE TABLE files(id INTEGER PRIMARY KEY, repo TEXT NOT NULL, path TEXT NOT NULL, size INT, mtime_ns INT,
   sha1 TEXT, lang TEXT, kind TEXT, indexed_at TEXT, UNIQUE(repo, path));
 CREATE TABLE chunks(id INTEGER PRIMARY KEY, file_id INT NOT NULL REFERENCES files(id), start_line INT, end_line INT, kind TEXT, symbol TEXT, hash TEXT);

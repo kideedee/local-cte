@@ -15,7 +15,7 @@
   "cost": 0.23639480333333332,
   "turns": 3.4833333333333334,
   "errors": 0,
-  "halluc": 4
+  "halluc": 2
  },
  "opus|kind=api": {
   "runs": 12,
@@ -33,7 +33,7 @@
   "cost": 0.22510138333333332,
   "turns": 3.75,
   "errors": 0,
-  "halluc": 1
+  "halluc": 0
  },
  "opus|kind=code": {
   "runs": 48,
@@ -51,7 +51,7 @@
   "cost": 0.23921815833333335,
   "turns": 3.4166666666666665,
   "errors": 0,
-  "halluc": 3
+  "halluc": 2
  },
  "opus|lang=en": {
   "runs": 60,
@@ -69,7 +69,7 @@
   "cost": 0.23639480333333332,
   "turns": 3.4833333333333334,
   "errors": 0,
-  "halluc": 4
+  "halluc": 2
  },
  "sonnet|all": {
   "runs": 60,

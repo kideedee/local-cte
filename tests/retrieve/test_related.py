@@ -118,3 +118,13 @@ def test_client_templates_with_constants_and_variables(db_root):
     ch = related.route(db, "r", "POST /refunds/{type}/changes")["clients"]
     assert [(c["literal"], c["method"]) for c in ch] == [("/refunds/{}/changes", "POST")], ch
     assert not any("done" in (c["literal"] or "") for c in related.route(db, "r", "/refunds")["clients"])
+
+
+def test_static_call_to_unindexed_class_is_not_a_caller(db_root):
+    db, root = db_root
+    (root / "Actor.java").write_text("package a;\npublic class Actor {\n  static Actor from(String s) { return null; }\n}\n")
+    (root / "Repo.java").write_text("package a;\nclass Repo {\n  void q(Object p) { run(Tuple.from(p)); }\n  void r() { Actor.from(\"x\"); }\n}\n")
+    subprocess.run(["git", "-C", str(root), "add", "-A"], check=True)
+    sync_repo(db, "r", str(root))
+    assert [c["symbol"] for c in related.symbol(db, "r", "Actor.from")["callers"]] == ["Repo.r"]  # not Repo.q: Tuple is not indexed
+    assert [c["symbol"] for c in related.symbol(db, "r", "RefundService.create")["callers"]] == ["RefundApi.create"]  # lower-case hint kept

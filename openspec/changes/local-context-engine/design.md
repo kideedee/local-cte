@@ -15,7 +15,7 @@ Convention used below: **[F]** fact verified, **[A]** assumption to be measured.
 **Goals:**
 - Return ranked `{repo, path, start_line, end_line, kind, score, why[], snippet}` for natural-language queries across all registered repos.
 - Fill the gaps grep cannot: natural-language queries, unknown keywords, cross-service relations, binary docs.
-- Run within machine A: query p95 ≤ 1.5 s (rerank off), daemon RSS ≤ 4 GB.
+- Run within machine A: query p95 ≤ 1.5 s, daemon RSS ≤ 4 GB.
 - Every layer justified by gold-set measurement against the previous phase.
 
 **Non-Goals:**
@@ -24,7 +24,7 @@ Convention used below: **[F]** fact verified, **[A]** assumption to be measured.
 - Local LLM for query rewriting (translation is delegated to the calling agent via `keywords`).
 - OCR of scanned PDFs, Docling, file-watcher libraries, ANN indexes, external vector DBs.
 - Multi-user / remote serving; authentication (daemon binds 127.0.0.1 only).
-- pytest/ruff/pyright suites (user decision): correctness is checked by gold-set metrics plus assert-based self-checks.
+- ruff/pyright (user decision). A pytest suite exists since phase 7 (`tests/`, `uv run pytest`) next to the gold-set metrics.
 
 ## Decisions
 
@@ -39,15 +39,16 @@ One process per machine serves all Claude Code sessions, loads models once, and 
 
 Schema (grows per phase; columns added only in the phase that needs them):
 ```
-repos(name PK, path, added_at)
 files(id PK, repo, path, size, mtime_ns, sha1, lang, kind, indexed_at, UNIQUE(repo,path))
 chunks(id PK, file_id FK, start_line, end_line, kind, symbol, hash)   -- hash = sha1(repo/path + symbol + text), phase 3; vectors live in embed-cache.db (D9)
 chunks_fts  FTS5(path, body, idents, tokenize='unicode61 remove_diacritics 2')   -- regular (stores text), rowid = chunks.id;
             -- not contentless: contentless_delete never decrements the BM25 row/token totals, so scores drifted with every edit/reindex
-symbols(id PK, repo, file_id, name, kind, start_line, end_line)          -- phase 5
-edges(src_symbol, dst_symbol, kind)                                        -- phase 5: import|call|inherit|http
-routes(id PK, repo, file_id, method, path_template, norm_path, line, source) -- phase 5: openapi|decorator|client
-meta(key PK, value)                                                        -- schema_version, last_scan_at
+symbols(id PK, file_id, name, lname, qual, kind, start_line, end_line)  -- phase 5; repo via files
+edges(file_id, kind, src, dst, hint, line)                               -- phase 5: import|call|inherit; dst = target name, hint = receiver
+routes(id PK, file_id, role, method, base, expr, path, norm, symbol, line) -- phase 5: server|client; expr completed by resolve_routes
+consts(file_id, name, expr)                                              -- string constants used to complete route paths
+meta(key PK, value)                                                      -- schema_version, scan:<repo>
+-- registered repos live in config.toml (D4), not in the database
 ```
 
 ### D4. Repo registry: config file
@@ -81,9 +82,9 @@ CLI `context-engine repo add <path> [--name]` appends to it. Repo name defaults 
 ### D8. Incremental updates (phase 3)
 - Poll every 5 s: `git ls-files` per repo + `os.stat` (size, mtime_ns). Changed stat → read + sha1; unchanged sha1 → update stat only. New/changed/deleted files processed one per transaction (delete old chunks/fts/symbols/routes, insert new).
 - Stat is taken before the file is read, so a write racing the read leaves a newer stat on disk and the next poll re-indexes it (git's racy-clean rule).
-- Per-repo include/exclude (`.context-engine.toml`) are compared with the previous pass; on change (and once per daemon start) every file is re-checked, ignoring the stat shortcut. `reindex` is the same sync with the repo's rows dropped first (one code path).
-- Embedding is a separate queue: rows with `embedded = 0`, processed in batches by a worker thread; BM25 is usable immediately.
-- Crash safety: WAL + per-file transactions; on start, queue resumes from `embedded = 0`; a file whose transaction did not commit is simply re-detected.
+- Per-repo include/exclude (`.context-engine.toml`) are compared with the previous pass; on change (and once per daemon start) every file is re-checked, ignoring the stat shortcut. `reindex` is the same sync with the repo's rows dropped first (one code path), in one transaction: readers keep seeing the old rows until it commits, and a failed rebuild rolls back.
+- Embedding is a separate worker thread: chunks whose cache key (D9) has no vector in embed-cache.db are embedded in batches; there is no queue column. BM25 is usable immediately.
+- Crash safety: WAL + per-file transactions (incremental sync); after a crash the worker finds the missing vectors again by key; a file whose transaction did not commit is simply re-detected.
 - Single writer lock: `~/.context-engine/index.lock`, `fcntl.flock`. The daemon takes it non-blocking for each sync pass only (held → skip the pass, retry next interval); `reindex` waits up to 30 s, then exits non-zero ("indexer is busy"). The OS releases it when the holder dies, SIGKILL included. Prior art: Continue's IndexLock, claude-context's cross-process sync lock.
 - [A] stat-polling ~10–50k files every 5 s costs < 200 ms CPU; measured in phase 3, fallback interval 15 s.
 
@@ -91,12 +92,13 @@ CLI `context-engine repo add <path> [--name]` appends to it. Repo name defaults 
 - Runtime: onnxruntime (CPU EP default; CUDA EP when `device = "cuda"` and onnxruntime-gpu installed). fastembed used where it ships the model.
 - Candidates (all MIT/Apache) [F: HF model cards]: multilingual-e5-small (118M, ONNX int8 available), multilingual-e5-base (278M, ONNX int8 available), bge-m3 (567M, ONNX fp32), Qwen3-Embedding-0.6B (596M, fastembed quantized). Excluded: AITeamVN/Vietnamese_Embedding (Vietnamese out of scope since 2026-12-09), jina-code-embeddings (CC-BY-NC), embeddinggemma (Gemma terms).
 - Bake-off on machine A: index throughput (chunks/s), full-corpus index time, query latency, gold-set Recall@10/MRR by kind subset (code/api). Winner = best Recall@10 among models whose full-corpus index time ≤ 4 h; ties → smaller model.
-- Vectors: int8-quantised, kept in a content-addressed cache, separate file `~/.context-engine/embed-cache.db`, table `vectors(hash TEXT PRIMARY KEY, vec BLOB, last_used TEXT)`, key = sha1(model_id + embed text) (chunks.hash is the sha1 of the embed text; phase 4 prefixes model_id). The cache survives index.db schema rebuilds and reindex. On file change: re-chunk, reuse vectors whose hash exists, queue only new hashes; prune entries with last_used > 30 days old at daemon start. A rename re-embeds because the path is part of the embed text (accepted). Same idea as Cursor / Continue content-hash caching. Vectors are loaded into one numpy matrix at start; brute-force dot product. [A] ≤150k chunks × 1024 dims int8 ≈ 150 MB, < 50 ms/query.
+- Vectors: int8-quantised, kept in a content-addressed cache, separate file `~/.context-engine/embed-cache.db`, table `vectors(hash TEXT PRIMARY KEY, vec BLOB, last_used TEXT)`, key = sha1(model_id + embed text) (chunks.hash is the sha1 of the embed text; phase 4 prefixes model_id). The cache survives index.db schema rebuilds and reindex. On file change: re-chunk, reuse vectors whose hash exists, queue only new hashes; prune entries with last_used > 30 days old at daemon start. A rename re-embeds because the path is part of the embed text (accepted). Same idea as Cursor / Continue content-hash caching. Vectors are loaded into one numpy matrix, kept as float32 on purpose (one BLAS matmul per query; int8 @ float32 would upcast the whole matrix every query), rebuilt when chunks or cache change; brute-force dot product. RAM ≈ chunks × dims × 4 B: 10k chunks × 1024 ≈ 41 MB, 100k ≈ 410 MB, about 2× during a rebuild.
 - Text embedded = `repo/path` + `symbol` + chunk text, truncated to the model's max tokens.
 
 ### D10. Fusion and ranking (phases 4, 7)
 - RRF (k = 60) over lists: BM25 top-100, vector top-100, symbol exact/prefix matches top-50 (phase 5). Group by file: a file's best chunk represents it; max 3 chunks per file in output.
-- Rerank (bge-reranker-v2-m3 int8, Apache-2.0) over top-20 fused chunks — enabled only if it raises MRR by ≥ 3 points on the gold set with p95 ≤ 3 s; otherwise shipped disabled.
+- Rerank (bge-reranker-v2-m3 int8) over top-20 fused chunks was measured in phase 7 (MRR 0.742 → 0.740, p95 8.8 s), failed the gate (≥ +3 MRR, p95 ≤ 3 s) and was removed from the code on 2026-12-10.
+- `path_glob` has SQLite GLOB semantics in every layer (`*` crosses `/`, case-sensitive); the vector filter uses `fnmatch.fnmatchcase`, which matches it.
 - Output budget: `k` results (default 10, max 50); snippet ≤ 3 lines; whole response ≤ 16,000 characters (results dropped from the tail to fit).
 
 ### D11. Code graph (phase 5)
@@ -104,8 +106,11 @@ CLI `context-engine repo add <path> [--name]` appends to it. Repo name defaults 
 - Routes: OpenAPI operations; framework decorators/annotations for the frameworks actually found in the corpus (inventory produced in phase 0, task 0.2). Client side: string literals containing `/` that normalise to a known route.
 - Normalisation: lower-case, strip scheme/host/query, collapse `{id}`, `:id`, `<id>`, `{id:int}` and numeric segments to `{}`, strip trailing `/`.
 - `related` answers: callers/callees of a symbol; server + clients of a route.
+- Known limit of name resolution: a capitalised receiver hint is a class (static call `Tuple.from(x)`); when no indexed class matches it the edge resolves to nothing (2026-12-10; before, it fell back to same file/repo and gave false callers for common names like `from`, `execute`). A lower-case hint (a variable) that matches no class still falls back to file/repo, so false callers remain possible there.
 - Client paths (2026-12-09, smartport test set): besides whole literals, `+` concatenations are stored as templates of literal / name / unknown parts and completed by `resolve_routes` with constants from any file (class and interface constants); a leading unknown part is the base URL and is dropped, a later one becomes `{}`; `X.replace(...)`-style calls keep X's path. Client method lookup for a local variable is limited to its own method (fields: whole file); `getUni`/`postUni` (Mutiny) count as verb calls.
 - Implementation notes (phase 5): edges are stored by target name (+ receiver hint) and resolved at query time (receiver class > same file > same repo > other repos); `http` edges are not stored, `related` joins client and server routes on the normalised path, so they are always current whatever indexing order. Server route paths written with constants (`@Path(ClusterUri.ROOT)`) are kept as expressions and resolved after each sync (`ingest.graph.resolve_routes`). Client method (Java): the verb of the call that receives the literal, directly or via the field / local variable it initialises in the same file (`HttpMethod.X` argument, else a verb+suffix name such as `getMono`/`postAbs`; bare `get`/`put` are not verbs, they are Map methods); one client row per distinct verb; no verb call found (e.g. the path is passed on through another variable or class) -> unknown, matches every method. `related` with a method returns clients of that method or unknown. Literals in `static final` fields and in `@Path` are not client candidates. The symbol list in fusion takes identifier-shaped query words and keywords only (plain words matched classes like `File` and lowered MRR).
+
+### D12. (number unused)
 
 ### D13. Error contract (MCP)
 - Invalid input (empty `query` and empty `keywords`; `k` outside 1–50; unknown repo name; invalid glob) → `ToolError` with a message naming the bad field and, for repos, the list of known repo names.
@@ -145,7 +150,7 @@ CLI `context-engine repo add <path> [--name]` appends to it. Repo name defaults 
 - [Name-matching graph produces false edges for common names (`get`, `handle`)] → prefer same-file/same-repo, skip names shorter than 4 chars or in a stop-list; measured at phase 5 gate.
 - [`tree-sitter-language-pack` may not ship `tags.scm` for every language] → [A] to verify at phase 5 start; missing ones taken from Aider's Apache-2.0 query files or written per language actually present.
 - [Baseline cost / plan limits: ≈600 Claude sessions] → batches of 20 with manual continue; resumable results.
-- [No pytest suite (user decision)] → regressions only visible through gold metrics; mitigated by assert self-checks in scorer and chunker.
+- [Gold sets were also used for tuning (complaint, phase 7 weights) and for fixing route extraction (smartport)] → reported numbers on those sets are optimistic; see eval/results/SUMMARY.md for the size of the effect.
 - [Single DB: one corrupt file affects all repos] → WAL + per-file transactions; `context-engine reindex --all` rebuilds from sources.
 
 ## Migration Plan

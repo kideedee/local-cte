@@ -100,3 +100,33 @@ def test_bm25_after_edits_equals_fresh_index(tmp_path, monkeypatch):
     monkeypatch.setattr("context_engine.config.DB", tmp_path / "fresh.db")
     fresh = store.connect(); sync.sync_repo(fresh, "r", str(r))
     assert old == fresh.execute(q).fetchall() and len(old) == 1
+
+
+def test_reindex_readers_never_see_fewer_files(tmp_path, monkeypatch):
+    r, db = _repo(tmp_path, monkeypatch, {f"A{i}.java": f"class A{i} {{}}\n" for i in range(6)})
+    sync.sync_repo(db, "r", str(r))
+    reader, seen = store.connect(), []
+    real = sync.index_file
+
+    def index_and_look(*a):
+        real(*a)
+        seen.append(reader.execute("SELECT count(*) FROM files WHERE repo='r'").fetchone()[0])
+    monkeypatch.setattr(sync, "index_file", index_and_look)
+    sync.sync_repo(db, "r", str(r), full=True)
+    assert seen == [6] * 6 and len(store.repo_files(reader, "r")) == 6
+
+
+def test_failed_reindex_rolls_back(tmp_path, monkeypatch):
+    r, db = _repo(tmp_path, monkeypatch, {f"A{i}.java": f"class A{i} {{}}\n" for i in range(3)})
+    monkeypatch.setattr("context_engine.config.CONFIG", tmp_path / "config.toml")
+    from context_engine import config
+    config.add_repo(str(r), "r")
+    monkeypatch.setattr(sync, "STATE", {"indexing": False, "errors": {}})
+    sync.sync_all(db)
+
+    def boom(*a):
+        raise ValueError("disk")
+    monkeypatch.setattr(sync, "index_file", boom)
+    sync.sync_all(db, full=True)
+    db.commit()
+    assert sync.STATE["errors"]["r"] and len(store.repo_files(db, "r")) == 3

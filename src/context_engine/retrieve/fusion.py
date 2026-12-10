@@ -2,7 +2,7 @@
 (a file ranks by its best chunk, at most FILE_CHUNKS chunks per file, k files) and snippets. `why` lists the contributing signals."""
 import logging, os
 from .. import config
-from . import assemble, lexical, rerank, semantic, symbol
+from . import assemble, lexical, semantic, symbol
 from .localise import snippet
 
 log = logging.getLogger("context_engine")
@@ -30,11 +30,6 @@ def search(db, repo_paths: dict, query, keywords, repos, langs, path_glob, kind,
     except Exception:  # a broken model must not take lexical search down
         log.exception("semantic search failed, using bm25 only")
     fused = fuse(lists)
-    if config.load()["rerank"]:
-        try:
-            fused = rerank.rerank(fused, query + " " + " ".join(keywords or []), repo_paths)
-        except Exception:
-            log.exception("rerank failed, keeping fused order")
     files: dict = {}
     for c in assemble.dedupe(fused):
         files.setdefault((c["repo"], c["path"]), []).append(c)

@@ -21,5 +21,5 @@ def index_status() -> dict:
         sem = semantic.status(db)
     finally:
         db.close()
-    return {"repos": out, "indexing": STATE["indexing"], "unparsed_files": [], "semantic": sem,
+    return {"repos": out, "indexing": STATE["indexing"], "semantic": sem,
             **({"hint": "run `context-engine download-models`"} if sem == "unavailable" else {})}

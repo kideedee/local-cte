@@ -2,7 +2,7 @@
 
 `poll_forever` is run by the server's indexer thread; the first pass is also the initial index, and after a crash it
 resumes where it stopped because every file is committed on its own. `index_all` (CLI `reindex`) is the same sync with
-the repo's rows dropped first. STATE (indexing flag + per-repo errors) is read by the MCP tools to report index status."""
+the repo's rows dropped first, in one transaction, so readers keep seeing the old rows until the rebuild commits. STATE (indexing flag + per-repo errors) is read by the MCP tools to report index status."""
 import hashlib, logging, os, re, time
 from .. import config, sources, store
 from ..text import drop_vi, parts, idents
@@ -50,7 +50,7 @@ _rules: dict = {}  # repo -> (include, exclude) seen on the last pass; a change 
 
 def sync_repo(db, name: str, root: str, full: bool = False) -> int:
     """Bring one repo's rows in line with its working tree; returns number of files added/changed/deleted.
-    full=True drops the repo's rows first (rebuild). Raises RuntimeError (path not found / not git) before touching rows."""
+    full=True drops the repo's rows first (rebuild) and commits once at the end. Raises RuntimeError (path not found / not git) before touching rows."""
     rels = sources.list_files(root)
     rules = overrides(root)
     include, exclude = rules
@@ -59,6 +59,7 @@ def sync_repo(db, name: str, root: str, full: bool = False) -> int:
     if recheck:
         for k in [k for k in _skipped if k[0] == name]:
             del _skipped[k]
+    commit = (lambda: None) if full else db.commit  # rebuild: one transaction, readers never see a half-empty repo
     if full:
         store.delete_repo(db, name)
     known = store.repo_files(db, name)
@@ -78,7 +79,7 @@ def sync_repo(db, name: str, root: str, full: bool = False) -> int:
         text = read_if_indexable(root, rel, include, exclude)
         if text is None:
             if row:
-                store.delete_file(db, row[0]); db.commit(); changed += 1
+                store.delete_file(db, row[0]); commit(); changed += 1
             _skipped[(name, rel)] = (size, mtime)
             continue
         _skipped.pop((name, rel), None)
@@ -89,17 +90,16 @@ def sync_repo(db, name: str, root: str, full: bool = False) -> int:
                 store.delete_file(db, row[0])
             index_file(db, name, rel, text, size, mtime, now)
             changed += 1
-        db.commit()
+        commit()
     for rel, row in known.items():
         if rel not in present:
-            store.delete_file(db, row[0]); db.commit(); changed += 1
+            store.delete_file(db, row[0]); commit(); changed += 1
     _rules[name] = rules
     if changed:
         resolve.resolve_routes(db)  # constants of this repo may complete route paths of any repo
-        db.commit()
     if changed or store.last_scan(db, name) is None:
         store.set_scan_time(db, name, now)
-        db.commit()
+    db.commit()
     return changed
 
 
@@ -115,8 +115,10 @@ def sync_all(db, only: str | None = None, full: bool = False) -> None:
             sync_repo(db, r["name"], r["path"], full)
             STATE["errors"].pop(r["name"], None)
         except RuntimeError as e:  # keep existing rows, report in index_status
+            db.rollback()
             STATE["errors"][r["name"]] = str(e)
         except Exception:
+            db.rollback()  # a failed rebuild must not leave its half-done transaction for the next repo to commit
             log.exception("sync failed: %s", r["name"])
             STATE["errors"][r["name"]] = "internal error, see daemon.log"
 

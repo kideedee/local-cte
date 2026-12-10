@@ -35,8 +35,7 @@ BUILTIN_EXCLUDE = ["**/node_modules/**", "**/vendor/**", "**/dist/**", "**/build
 GENERATED = re.compile(r"(?i)(code generated|do not edit|@generated|auto-generated)")
 LOCK = HOME / "index.lock"  # flock: one index writer at a time (daemon pass or reindex)
 LOCK_WAIT = 30  # seconds `reindex` waits for the lock
-POLL_SECONDS = 5  # incremental scan interval (design D8); 15 if a poll costs > POLL_CPU_LIMIT
-POLL_CPU_LIMIT = 0.2  # seconds of CPU per poll over all repos
+POLL_SECONDS = 5  # incremental scan interval (design D8)
 CHUNK_MAX = 150  # max lines of a code chunk (design D7)
 WIN, OVERLAP = 60, 10  # fallback line windows
 ERR_RATIO = 0.3  # parse-error line share above which tree-sitter output is discarded
@@ -52,13 +51,6 @@ MODEL = "qwen3-embedding-0.6b"  # bake-off winner (eval/results/phase4-bakeoff.m
 MODEL_SPECS = {
     "multilingual-e5-small": dict(repo="intfloat/multilingual-e5-small", revision="614241f622f53c4eeff9890bdc4f31cfecc418b3", graph="onnx/model_qint8_avx512_vnni.onnx", tokenizer="onnx/tokenizer.json",
                                   files=[], pooling="mean", query_prefix="query: ", doc_prefix="passage: ", licence="MIT"),
-    "multilingual-e5-base": dict(repo="intfloat/multilingual-e5-base", revision="d128750597153bb5987e10b1c3493a34e5a4502a", graph="onnx/model_qint8_avx512_vnni.onnx", tokenizer="onnx/tokenizer.json",
-                                 files=[], pooling="mean", query_prefix="query: ", doc_prefix="passage: ", licence="MIT"),
-    "bge-m3": dict(repo="BAAI/bge-m3", revision="5617a9f61b028005a4858fdac845db406aefb181", graph="onnx/model.onnx", tokenizer="onnx/tokenizer.json",
-                   files=["onnx/model.onnx_data", "onnx/Constant_7_attr__value"], pooling="cls", query_prefix="", doc_prefix="", licence="MIT"),
-    # cross-encoder reranker (phase 7, design D10); community ONNX conversion of BAAI/bge-reranker-v2-m3, int8 = 571 MB; licence inherited from BAAI
-    "bge-reranker-v2-m3": dict(repo="onnx-community/bge-reranker-v2-m3-ONNX", revision="6f5ff65298512715a1e669753bc754d2bc8f367b", graph="onnx/model_int8.onnx", tokenizer="tokenizer.json",
-                               files=[], licence="Apache-2.0 (BAAI/bge-reranker-v2-m3)"),
     "qwen3-embedding-0.6b": dict(repo="onnx-community/Qwen3-Embedding-0.6B-ONNX", revision="c25a394dd583836952667c12f008335071b3f43d", graph="onnx/model_int8.onnx", tokenizer="tokenizer.json",
                                  files=[], pooling="last", doc_prefix="", licence="Apache-2.0 (base model Qwen/Qwen3-Embedding-0.6B; the ONNX repo declares none)",
                                  query_prefix="Instruct: Given a question about a software system, retrieve the code or documentation that answers it\nQuery:"),
@@ -74,11 +66,7 @@ VEC_CANDIDATES = 100  # vector hits taken before fusion
 RRF_K = 60
 RRF_WEIGHTS = {"bm25": 0.5, "vec": 2.0, "sym": 1.0}  # per-list weight in fusion, tuned in phase 7 (eval/results/phase7-gate.md; sym 0.5-2 makes no difference)
 BM25_WEIGHTS = (2.0, 1.0, 0.5)  # FTS columns path, body, idents (design D6)
-RERANK_MODEL = "bge-reranker-v2-m3"
-RERANK_TOP = 20  # fused chunks sent to the reranker
-RERANK_CHARS = 2000  # chunk text given to the reranker (it truncates to EMBED_MAX_TOKENS tokens anyway)
 RESPONSE_CHARS = 16000  # whole serialized `search` response (design D10)
-MD_HEADING = re.compile(r"^(#{1,3})[ \t]+(.+?)[ \t#]*$")  # H1-H3
 OPENAPI_HINT = re.compile(r"""^\s*\{?\s*["']?(openapi|swagger)["']?\s*:""", re.M)  # cheap pre-check before yaml parse
 DOC_EXT = {".md", ".markdown", ".txt", ".rst", ".adoc", ".pdf", ".docx", ".doc"}  # documents: never indexed (code-only scope)
 LANGS = {".java": "java", ".py": "python", ".js": "javascript", ".ts": "typescript", ".tsx": "typescript", ".go": "go",
@@ -111,8 +99,7 @@ def load() -> dict:
     cfg = tomllib.loads(CONFIG.read_text()) if CONFIG.exists() else {}
     return {"port": int(cfg.get("port", DEFAULT_PORT)), "repos": cfg.get("repos", []),
             "model": os.environ.get("CONTEXT_ENGINE_MODEL") or cfg.get("model", MODEL), "device": cfg.get("device", "cpu"),
-            "threads": int(os.environ.get("CONTEXT_ENGINE_THREADS") or cfg.get("threads", os.cpu_count() or 4)),
-            "rerank": os.environ.get("CONTEXT_ENGINE_RERANK", str(cfg.get("rerank", False))).lower() in ("1", "true", "yes")}
+            "threads": int(os.environ.get("CONTEXT_ENGINE_THREADS") or cfg.get("threads", os.cpu_count() or 4))}
 
 
 def _save(cfg: dict) -> None:
@@ -120,7 +107,6 @@ def _save(cfg: dict) -> None:
     out = [f"port = {cfg['port']}\n"]
     raw = tomllib.loads(CONFIG.read_text()) if CONFIG.exists() else {}
     out += [f"{k} = {json.dumps(raw[k])}\n" for k in ("model", "device", "threads", "models_dir") if k in raw]
-    out += [f"rerank = {str(raw['rerank']).lower()}\n"] if "rerank" in raw else []  # keep user-set keys
     for r in cfg["repos"]:  # json strings are valid TOML basic strings
         out.append(f"\n[[repos]]\nname = {json.dumps(r['name'])}\npath = {json.dumps(r['path'])}\n")
     CONFIG.write_text("".join(out))

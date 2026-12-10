@@ -15,7 +15,7 @@
   "cost": 0.09806692,
   "turns": 2.8,
   "errors": 0,
-  "halluc": 2
+  "halluc": 0
  },
  "sonnet|kind=api": {
   "runs": 3,
@@ -51,7 +51,7 @@
   "cost": 0.10441485714285714,
   "turns": 2.857142857142857,
   "errors": 0,
-  "halluc": 2
+  "halluc": 0
  },
  "sonnet|lang=en": {
   "runs": 10,
@@ -69,6 +69,6 @@
   "cost": 0.09806692,
   "turns": 2.8,
   "errors": 0,
-  "halluc": 2
+  "halluc": 0
  }
 }

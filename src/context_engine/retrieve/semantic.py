@@ -4,10 +4,9 @@ The matrix is rebuilt when the chunk set or the cache changes (checked per query
 already in the matrix are copied, only new keys are read from embed-cache.db. Kept as float32 so a query is one BLAS
 matmul (int8 @ float32 would upcast the whole matrix on every query). Status: unavailable (model files missing), building (some chunks have
 no vector yet), ready."""
-import threading
+import fnmatch, threading
 import numpy as np
 from .. import config, embedding, store
-from ..sources import matches
 
 _lock = threading.Lock()
 _ix: dict = {"sig": None, "rows": {}, "meta": [], "M": None, "total": 0}  # rows: cache key -> row of M
@@ -79,9 +78,9 @@ def hits(db, query: str, keywords, repos, langs, path_glob, kind) -> list[dict]:
             return []
         scores = ix["M"] @ q
         meta = ix["meta"]
-    if repos or langs or path_glob or kind:
+    if repos or langs or path_glob or kind:  # path_glob as SQLite GLOB in lexical/symbol: '*' crosses '/', case-sensitive
         ok = np.array([(not repos or m["repo"] in repos) and (not langs or m["lang"] in langs) and (not kind or m["kind"] == kind)
-                       and (not path_glob or matches(m["path"], [path_glob])) for m in meta])
+                       and (not path_glob or fnmatch.fnmatchcase(m["path"], path_glob)) for m in meta])
         scores = np.where(ok, scores, -np.inf)
     n = min(config.VEC_CANDIDATES, len(scores))
     top = np.argsort(-scores, kind="stable")[:n]  # stable: equal scores keep the fixed (repo, path, line) row order

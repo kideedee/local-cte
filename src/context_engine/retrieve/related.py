@@ -2,6 +2,8 @@
 
 Edges are stored by target *name*, so they are resolved here: among the definitions with that name the best are those whose
 class matches the receiver hint (`refundService.create` -> RefundService), then same file, then same repo, then other repos.
+A capitalised hint is a class name (static call `Tuple.from(...)`): when no candidate's class matches it, the callee is outside
+the index and the edge resolves to nothing. A lower-case hint (a variable) that matches nothing still falls back to file/repo.
 HTTP edges are a join on the normalised path: server routes of `repo` vs client literals of every repo (a client whose method
 is unknown matches any method; one with a known method matches only that method, or any when the question names none)."""
 from .. import config, store
@@ -18,6 +20,8 @@ def _best(cands: list, file_id: int, repo: str, hint: str | None) -> list:
         o = _owner(d[5], d[6]).rsplit(".", 1)[-1].lower()
         return (not (hint and o.startswith(hint.lower())), d[1] != file_id, d[2] != repo)
     if not cands:
+        return []
+    if hint and hint[0].isupper() and all(tier(d)[0] for d in cands):
         return []
     top = min(tier(d) for d in cands)
     return [d for d in cands if tier(d) == top]

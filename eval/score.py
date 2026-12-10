@@ -15,6 +15,7 @@ def parse_items(rec, corpus):
     else:
         text = (rec.get("raw") or {}).get("result") or ""
         raw = [(l.strip().strip("`*-• ").strip(), None) for l in text.splitlines() if l.strip()]
+        raw = [(p, ln) for p, ln in raw if " " not in p and ("/" in p or "." in p)]  # prose lines are not paths
     out = []
     for p, ln in raw:
         if p.startswith(corpus.rstrip("/") + "/"):
@@ -24,8 +25,9 @@ def parse_items(rec, corpus):
     return out
 
 
-def score_run(rec, g, corpus, exists):
-    """Metrics for one run. exists(relpath)->bool."""
+def score_run(rec, g, corpus, exists, repos=()):
+    """Metrics for one run. exists(relpath)->bool; repos: top-level repo dirs of the corpus, used to add the repo
+    a path is missing when Claude answered from inside one repo (the path must exist under exactly one of them)."""
     gold_files = {f"{a['repo']}/{a['path']}" for a in g["answers"]}
     m = {"error": bool(rec.get("error")), "halluc": 0, "r5": 0.0, "r10": 0.0, "rr": 0.0,
          "lines_total": 0, "lines_hit": 0, "has_lines": False}
@@ -34,6 +36,10 @@ def score_run(rec, g, corpus, exists):
         return m
     seen, ranked = set(), []
     for p, ln in parse_items(rec, corpus):
+        if not exists(p):
+            owners = [r for r in repos if exists(f"{r}/{p}")]
+            if len(owners) == 1:
+                p = f"{owners[0]}/{p}"
         # nested copy of a top-level repo (complaint/express-common/X == express-common/X): count as the top-level file
         parts = p.split("/", 1)
         if len(parts) == 2 and "/" in parts[1] and exists(parts[1]):
@@ -93,11 +99,11 @@ def aggregate(rows):
             "errors": sum(m["error"] for _, m in rows), "halluc": sum(m["halluc"] for _, m in rows)}
 
 
-def summarize(recs, golds, corpus, exists):
+def summarize(recs, golds, corpus, exists, repos=()):
     groups = defaultdict(list)
     for r in recs:
         g = golds[r["id"]]
-        row = (r, score_run(r, g, corpus, exists))
+        row = (r, score_run(r, g, corpus, exists, repos))
         for key in ("all", f"lang={g['lang']}", f"kind={g['kind']}"):
             groups[(r["model"], key)].append(row)
     return {f"{m}|{k}": aggregate(v) for (m, k), v in sorted(groups.items())}
@@ -134,6 +140,13 @@ def selfcheck():
     assert (m["halluc"], m["rr"]) == (1, 1), m
     m = run("r/a/x.py\na/x.py")                    # nested copy collapses to top-level, then dedupes
     assert (m["r5"], m["rr"], m["halluc"]) == (0.5, 1, 0), m
+    m = run("The files are:\na/x.py\nsee above")    # prose lines are neither ranked nor hallucinations
+    assert (m["rr"], m["halluc"]) == (1, 0), m
+    rr = lambda text: score_run({"raw": {"result": text}}, g, "/c", ex, ["a", "b"])
+    m = rr("y.py\nw.py")                            # answered from inside repo a: y.py exists only as a/y.py
+    assert (m["r5"], m["rr"], m["halluc"]) == (0.5, 1, 0), m
+    real.add("b/y.py"); m = rr("y.py"); real.discard("b/y.py")  # in two repos: ambiguous, stays a hallucination
+    assert (m["rr"], m["halluc"]) == (0, 1), m
     m = run("a/x.py", error="timeout")               # error -> recall 0
     assert (m["error"], m["r10"], m["rr"]) == (True, 0, 0), m
     m = score_run({"results": [{"repo": "a", "path": "x.py", "lines": [15, 30]}]}, g, "/c", ex)  # engine, line overlap
@@ -166,6 +179,7 @@ if __name__ == "__main__":
     except ValueError as e:
         sys.exit(f"{a.gold}: {e}")
     recs = [json.loads(l) for l in Path(a.results).read_text().splitlines() if l.strip()]
-    s = summarize(recs, golds, a.corpus, lambda p: os.path.isfile(os.path.join(a.corpus, p)))
+    repos = [d for d in os.listdir(a.corpus) if os.path.isdir(os.path.join(a.corpus, d))]
+    s = summarize(recs, golds, a.corpus, lambda p: os.path.isfile(os.path.join(a.corpus, p)), repos)
     Path(a.results).with_suffix(".score.json").write_text(json.dumps(s, indent=1))
     print(table(s))

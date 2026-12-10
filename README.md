@@ -28,9 +28,8 @@ context-engine download-models
 | `qwen3-embedding-0.6b` int8 ONNX (default embedding model; `onnx-community/Qwen3-Embedding-0.6B-ONNX`) | about 600 MB | Apache-2.0 (base model Qwen/Qwen3-Embedding-0.6B) |
 | tree-sitter Java grammar (via `tree-sitter-language-pack`) | few MB | permissive |
 
-Optional, not needed for good results (rerank is off by default, see Config): `context-engine download-models bge-reranker-v2-m3`
-(cross-encoder, about 590 MB, Apache-2.0, adds about 9 s per query on CPU). Other embedding models exist for experiments
-(`multilingual-e5-small|base`, `bge-m3`, MIT); `download-models all` fetches everything (about 5 GB). Run `download-models` again
+A lighter embedding model, `multilingual-e5-small` (129 MB, MIT), can be set as `model` for small machines; it ranked
+lower in the bake-off (eval/results/phase4-bakeoff.md). `download-models all` fetches both. Run `download-models` again
 after changing `model`.
 
 Where models live (first match wins): env `CONTEXT_ENGINE_MODELS`, `models_dir` in config.toml (a relative path is taken relative to the config.toml folder), `./models` next to a
@@ -76,8 +75,7 @@ file but keep the other keys.
 | `port` | `6700` | | daemon port (host is always 127.0.0.1) |
 | `model` | `qwen3-embedding-0.6b` | `CONTEXT_ENGINE_MODEL` | embedding model; changing it re-embeds |
 | `device` | `cpu` | | `cpu` or `cuda` (needs a CUDA onnxruntime build) |
-| `rerank` | `false` | `CONTEXT_ENGINE_RERANK` (`1`) | cross-encoder rerank of the top 20; measured not worth its latency |
-| `threads` | CPU count | `CONTEXT_ENGINE_THREADS` | onnxruntime threads for embedder and reranker |
+| `threads` | CPU count | `CONTEXT_ENGINE_THREADS` | onnxruntime threads for the embedder |
 | `models_dir` | see above | `CONTEXT_ENGINE_MODELS` | model directory |
 
 Data lives in `~/.context-engine/`: `index.db`, `embed-cache.db`, `daemon.log`, `index.lock`.

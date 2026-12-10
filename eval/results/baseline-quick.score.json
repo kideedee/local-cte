@@ -1,9 +1,9 @@
 {
  "sonnet|all": {
   "runs": 10,
-  "recall5": 0.8,
-  "recall10": 0.8,
-  "mrr": 0.8,
+  "recall5": 0.9,
+  "recall10": 0.9,
+  "mrr": 0.9,
   "line_overlap": null,
   "lat_p50": 11.605809211730957,
   "lat_p95": 26.19653296470642,
@@ -15,7 +15,7 @@
   "cost": 0.10180785,
   "turns": 5.7,
   "errors": 0,
-  "halluc": 13
+  "halluc": 0
  },
  "sonnet|kind=api": {
   "runs": 3,
@@ -37,9 +37,9 @@
  },
  "sonnet|kind=code": {
   "runs": 7,
-  "recall5": 0.7142857142857143,
-  "recall10": 0.7142857142857143,
-  "mrr": 0.7142857142857143,
+  "recall5": 0.8571428571428571,
+  "recall10": 0.8571428571428571,
+  "mrr": 0.8571428571428571,
   "line_overlap": null,
   "lat_p50": 13.200835943222046,
   "lat_p95": 26.19653296470642,
@@ -51,13 +51,13 @@
   "cost": 0.10805084285714285,
   "turns": 5.714285714285714,
   "errors": 0,
-  "halluc": 13
+  "halluc": 0
  },
  "sonnet|lang=en": {
   "runs": 10,
-  "recall5": 0.8,
-  "recall10": 0.8,
-  "mrr": 0.8,
+  "recall5": 0.9,
+  "recall10": 0.9,
+  "mrr": 0.9,
   "line_overlap": null,
   "lat_p50": 11.605809211730957,
   "lat_p95": 26.19653296470642,
@@ -69,6 +69,6 @@
   "cost": 0.10180785,
   "turns": 5.7,
   "errors": 0,
-  "halluc": 13
+  "halluc": 0
  }
 }
