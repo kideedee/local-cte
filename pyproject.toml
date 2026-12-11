@@ -1,0 +1,8 @@
+[project]
+name = "context-engine-eval"
+version = "0.1.0"
+description = "Scoring scripts, gold sets and results for context-engine implementations"
+requires-python = ">=3.14"
+dependencies = [
+    "mcp==2.3.0",
+]

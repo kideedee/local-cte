@@ -1,0 +1,5 @@
+{"id": "ex1", "query": "where is the refund amount validated", "lang": "en", "kind": "code", "answers": [{"repo": "payment-svc", "path": "src/refund.py", "lines": [10, 40]}]}
+{"id": "ex5", "query": "which handler creates a new order for POST /orders", "lang": "en", "kind": "api", "answers": [{"repo": "order-svc", "path": "api/openapi.yaml"}]}
+{"id": "ex6", "query": "where is the shipping fee calculated", "lang": "en", "kind": "code", "answers": [{"repo": "order-svc", "path": "src/main/java/com/example/order/ShippingFeeCalculator.java"}]}
+{"id": "ex8", "query": "where are failed outbound calls retried and which errors count as transient", "lang": "en", "kind": "code", "answers": [{"repo": "common", "path": "src/main/java/com/example/http/RetryingClient.java", "lines": [20, 58]}], "keywords": ["retry"]}
+{"id": "ex9", "query": "which listener turns a user change event into an upsert", "lang": "en", "kind": "code", "answers": [{"repo": "user-svc", "path": "src/main/java/com/example/user/UserConsumer.java"}, {"repo": "user-svc", "path": "src/main/java/com/example/user/UserRepository.java"}]}
