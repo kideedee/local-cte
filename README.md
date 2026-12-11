@@ -29,6 +29,15 @@ Full details: [eval/results/SUMMARY.md](eval/results/SUMMARY.md).
 | Time per question (median) | 14.5 s | **5.8 s** | 20.9 s | **10.7 s** |
 | Cost per question | $0.105 | **$0.086** | $0.267 | **$0.208** |
 
+Change when the engine is added:
+
+| | Sonnet | Opus |
+|---|---|---|
+| Found the right file (R@10) | **+4.7%** | **+3.6%** |
+| Tokens per question | **−55%** | **−51%** |
+| Time per question (median) | **−60%** | **−49%** |
+| Cost per question | **−18%** | **−22%** |
+
 In short: about **half the tokens**, about **2× faster**, about **20% cheaper**, and slightly more accurate.
 
 The engine itself answers in about 0.2 s, and indexes about 1,500 files in 3 s on a laptop (Apple M1 Pro, CPU only).
