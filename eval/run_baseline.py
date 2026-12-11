@@ -77,6 +77,8 @@ def main():
                     if (q["id"], m, r) in done:
                         continue
                     rec = run_one(q, m, a.corpus, a.mcp, a.mcp_config)
+                    if "hit your" in (rec["error"] or ""):  # plan usage limit: not a result, stop so a rerun resumes here
+                        sys.exit(f"usage limit reached, stopped before {q['id']} {m} run {r}: {rec['error'][-200:]}")
                     rec["run"] = r
                     with out.open("a") as f:
                         f.write(json.dumps(rec, ensure_ascii=False) + "\n")

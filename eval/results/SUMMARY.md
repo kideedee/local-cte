@@ -1,4 +1,4 @@
-# context-engine — bảng kết quả tổng hợp (09/12/2026, chấm lại 10/12/2026)
+# context-engine — bảng kết quả tổng hợp (cập nhật 11/12/2026, lần chạy v9)
 
 Công cụ tìm kiếm code chạy trên máy cho Claude Code: kết hợp BM25 (tìm theo từ khoá) + vector Qwen3-Embedding-0.6B (tìm theo
 nghĩa) + đồ thị code (symbol, quan hệ gọi hàm, route HTTP), phục vụ qua MCP. Chỉ index code (không index tài liệu), câu hỏi
@@ -8,44 +8,52 @@ Chỉ số:
 - **R@k**: tỉ lệ file đáp án nằm trong k kết quả đầu.
 - **MRR**: trung bình nghịch đảo thứ hạng của file đúng đầu tiên (1,0 = file đúng luôn đứng đầu).
 - **Token**: tính đủ mọi loại (input không cache + đọc cache + ghi cache + output), lấy từ `modelUsage` của Claude.
-- Mỗi câu chạy **1 lần** cho mỗi model.
-- **Chấm lại 10/12/2026** bằng `score.py` mới: đường dẫn Claude trả về từ bên trong một repo con (thiếu tên repo) được ghép
-  tên repo khi đường dẫn đó chỉ có trong đúng một repo; dòng văn xuôi không còn bị tính là đường dẫn bịa. Việc này chủ yếu
-  nâng điểm của Claude **không** engine (trước đây bị chấm thấp oan). Token, thời gian, chi phí không đổi.
-- **Khoảng tin cậy 95%**: bootstrap ghép cặp theo câu, 10.000 lần lấy mẫu.
+- **Lần chạy v9 (10–11/12/2026)**: code sau đợt sửa lỗi (schema 9), mỗi câu chạy **3 lần** cho mỗi model (Sonnet, Opus),
+  1.212 lượt, 0 lỗi, tổng chi phí **$181,80** (complaint $61,89, smartport $119,91). File: `v9-*.jsonl`.
+- **Khoảng tin cậy 95% (KTC)**: bootstrap ghép cặp theo (câu, model, lần chạy), 10.000 lần lấy mẫu.
+- `score.py` ghép tên repo vào đường dẫn Claude trả về từ bên trong một repo con, khi đường dẫn đó chỉ có trong đúng một repo,
+  và không tính dòng văn xuôi là đường dẫn bịa.
 
-## 1. Claude Code có và không có engine — bộ smartport (60 câu, do bạn viết)
+## 1. Claude Code có và không có engine — bộ smartport (60 câu × 3 lần, do bạn viết)
 
 | Model | Engine | R@10 | MRR | p50 | p95 | Số lượt | Token/câu | Chi phí/câu | Đường dẫn bịa |
 |---|---|---|---|---|---|---|---|---|---|
-| Sonnet | không | 0,892 | 0,867 | 14,9 s | 23,9 s | 7,3 | 297.723 | $0,126 | 2 |
-| Sonnet | **có** | **0,950** | **0,920** | **5,7 s** | **12,2 s** | **2,9** | **122.212** | **$0,105** | **1** |
-| Opus | không | 0,900 | 0,908 | 21,8 s | 30,7 s | 8,5 | 362.540 | $0,300 | 2 |
-| Opus | **có** | **0,983** | **0,987** | **8,8 s** | **15,7 s** | **3,5** | **159.004** | **$0,236** | **2** |
+| Sonnet | không | 0,897 | 0,876 | 14,5 s | 27,6 s | 6,9 | 285.894 | $0,105 | 14 |
+| Sonnet | **có** | **0,939** | **0,941** | **5,8 s** | **13,7 s** | **3,1** | **128.532** | **$0,086** | **5** |
+| Opus | không | 0,944 | 0,956 | 20,9 s | 31,7 s | 8,7 | 372.751 | $0,267 | 6 |
+| Opus | **có** | **0,978** | **0,984** | **10,7 s** | **17,4 s** | **4,0** | **181.274** | **$0,208** | **5** |
 
-| Tác dụng của engine | Sonnet | Opus |
+| Tác dụng của engine (ghép cặp, n = 180) | Sonnet | Opus |
 |---|---|---|
-| R@10 | +0,058 (KTC 95%: −0,008 – +0,133; tốt hơn 6 câu, kém hơn 3) | **+0,083** (KTC 95%: +0,017 – +0,150; tốt hơn 5, kém hơn 0) |
-| MRR | +0,053 (KTC 95%: −0,026 – +0,139) | **+0,078** (KTC 95%: +0,007 – +0,158) |
-| Thời gian p50 | nhanh hơn 2,6 lần | nhanh hơn 2,5 lần |
-| Số lượt gọi tool | −60% | −59% |
-| Token mỗi câu (tổng) | **−59%** (khoảng tin cậy 95%: 52–65%) | **−56%** (khoảng tin cậy 95%: 50–61%) |
-| Số câu engine dùng ít token hơn | 55 / 60 | 59 / 60 |
-| Chi phí mỗi câu | −17% | −21% |
-| Đường dẫn bịa | 2 → 1 | 2 → 2 |
+| R@10 | **+0,042** (KTC: +0,003 – +0,086; tốt hơn 15 lượt, kém hơn 10) | **+0,033** (KTC: +0,006 – +0,067; tốt hơn 8, kém hơn 2) |
+| MRR | **+0,065** (KTC: +0,020 – +0,114) | +0,029 (KTC: −0,003 – +0,064) |
+| Token mỗi lượt | **−49%** (KTC: −54% – −44%) | **−48%** (KTC: −51% – −44%) |
+| Thời gian mỗi lượt | **−8,1 s** (KTC: −9,1 – −7,2) | **−10,9 s** (KTC: −11,9 – −10,0) |
+| Chi phí mỗi lượt | **−$0,019** (−18%) | **−$0,059** (−22%) |
+| Đường dẫn bịa | 14 → 5 | 6 → 5 |
 
-Kết luận đọc được: engine **chắc chắn** giảm token (~57%), thời gian (~2,5 lần) và số lượt gọi tool. Về độ chính xác, với
-Opus engine tốt hơn rõ; với Sonnet có xu hướng tốt hơn nhưng khoảng tin cậy còn chạm 0 — chưa đủ để khẳng định. Trước khi
-chấm lại, bảng này ghi R@10 baseline 0,858 / 0,842 và 27 / 48 đường dẫn bịa: phần lớn là đường dẫn thiếu tên repo, không phải bịa.
+Kết luận đọc được: engine giảm token khoảng một nửa, nhanh hơn khoảng 2 lần, rẻ hơn ~20%, và tăng R@10 với cả hai model
+(khoảng tin cậy không chạm 0). Mức tăng độ chính xác nhỏ (+0,03 – +0,04) vì Claude không engine vốn đã tìm được ~90%.
 
-## 2. Claude Code có và không có engine — bộ complaint (bộ nhỏ, 10 câu khó, Sonnet)
+## 2. Claude Code có và không có engine — bộ complaint (41 câu × 3 lần; **bộ đã dùng để tune**)
 
-| Cách chạy | R@10 | MRR | p95 | Số lượt | Token/câu | Chi phí/câu | Đường dẫn bịa |
-|---|---|---|---|---|---|---|---|
-| Sonnet, không engine | 0,900 | 0,900 | 26,2 s | 5,7 | 209.764 | $0,102 | 0 |
-| **Sonnet + engine** | **1,000** | **1,000** | **11,5 s** | **2,8** | **112.580 (−46%)** | $0,098 | 0 |
+| Model | Engine | R@10 | MRR | p50 | Số lượt | Token/câu | Chi phí/câu | Đường dẫn bịa |
+|---|---|---|---|---|---|---|---|---|
+| Sonnet | không | 0,955 | 0,949 | 8,8 s | 4,4 | 161.133 | $0,077 | 5 |
+| Sonnet | **có** | **0,988** | **0,975** | **5,3 s** | **2,3** | **91.324** | $0,074 | **0** |
+| Opus | không | 1,000 | 0,989 | 13,4 s | 5,2 | 201.508 | $0,184 | 1 |
+| Opus | có | 0,992 | 0,978 | **7,7 s** | **2,9** | **116.774** | **$0,168** | **0** |
 
-Khác biệt độ chính xác chỉ là 1 câu trên 10 (KTC 95% của ΔR@10: 0 – +0,3); chỉ token và thời gian là khác biệt rõ.
+| Tác dụng của engine (ghép cặp, n = 123) | Sonnet | Opus |
+|---|---|---|
+| R@10 | **+0,033** (KTC: +0,004 – +0,069) | −0,008 (KTC: −0,024 – 0; kém hơn 1 lượt) |
+| MRR | +0,026 (KTC: −0,005 – +0,064) | −0,012 (KTC: −0,037 – +0,009) |
+| Token mỗi lượt | **−39%** | **−37%** |
+| Thời gian mỗi lượt | **−4,2 s** | **−7,3 s** |
+| Chi phí mỗi lượt | −$0,003 (KTC chạm 0) | **−$0,016** |
+
+Trên bộ này Opus không engine đã đạt R@10 1,000, nên engine chỉ còn giúp được token và thời gian. Bộ này dùng để tune trọng
+số tìm kiếm, nên đây không phải ước lượng cho repo mới; smartport (mục 1) là số đáng tin hơn.
 
 ## 3. Engine chạy riêng (không có LLM), chỉ đưa câu hỏi
 
@@ -99,8 +107,8 @@ Reranker (bge-reranker-v2-m3) đã được đo ở phase 7: MRR không tăng tr
 
 ## Giới hạn
 
-- Mỗi câu chỉ chạy 1 lần cho mỗi model; sai một câu làm R@10 lệch 0,017 (60 câu) hoặc 0,1 (10 câu). Chạy lặp 3 lần
-  (thêm ~240 lượt Sonnet, ước tính ~$28 theo $0,105–0,126/câu ở bảng 1) sẽ thu hẹp khoảng tin cậy; chưa chạy.
+- Kết quả Claude trước v9 (1 lần/câu, code trước đợt sửa lỗi) nằm trong `smartport-*.jsonl`, `baseline-quick.jsonl`,
+  `sonnet-mcp-quick.jsonl`; bảng mục 1–2 đã thay bằng v9.
 - Bộ complaint 41 câu là bộ dùng để tune trọng số (`eval/tune.py`); phần tune góp khoảng +0,02 R@10 / +0,03 MRR (phase 5
   0,915 / 0,706 → phase 8 0,931 / 0,739), nên số engine trên complaint hơi lạc quan. Smartport không được dùng để tune
   trọng số tìm kiếm (chỉ dùng để sửa phần tách route, xem mục 4).
