@@ -4,12 +4,17 @@ from .. import config
 from . import schema
 
 
-def connect() -> sqlite3.Connection:
+def connect(rebuild: bool = True) -> sqlite3.Connection:
+    """rebuild=False: raise ValueError instead of rebuilding an index of another schema version (see schema.ensure_schema)."""
     config.HOME.mkdir(parents=True, exist_ok=True)
     db = sqlite3.connect(config.DB, timeout=30)
     db.execute("PRAGMA journal_mode=WAL")
     db.execute("PRAGMA synchronous=NORMAL")
-    schema.ensure_schema(db)
+    try:
+        schema.ensure_schema(db, rebuild)
+    except ValueError:
+        db.close()
+        raise
     return db
 
 

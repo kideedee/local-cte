@@ -123,9 +123,9 @@ def sync_all(db, only: str | None = None, full: bool = False) -> None:
             STATE["errors"][r["name"]] = "internal error, see daemon.log"
 
 
-def index_all(only: str | None = None) -> None:
-    """Full rebuild of registered repos (CLI `reindex`); caller holds the index lock."""
-    db = store.connect()
+def index_all(only: str | None = None, rebuild: bool = True) -> None:
+    """Full rebuild of registered repos (CLI `reindex`); caller holds the index lock. rebuild: see store.connect."""
+    db = store.connect(rebuild)
     try:
         sync_all(db, only, full=True)
     finally:

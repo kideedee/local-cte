@@ -41,3 +41,21 @@ def test_repo_remove_waits_for_the_index_lock(tmp_path, monkeypatch):
         assert [x["name"] for x in config.load()["repos"]] == ["r"]  # nothing removed while the daemon holds the lock
     finally:
         holder.kill()
+
+
+def test_status_never_rebuilds_the_index_of_a_running_daemon(tmp_path, monkeypatch):
+    import socket
+    monkeypatch.setattr(config, "HOME", tmp_path); monkeypatch.setattr(config, "CONFIG", tmp_path / "config.toml")
+    monkeypatch.setattr(config, "DB", tmp_path / "i.db")
+    db = store.connect(); db.execute("UPDATE meta SET value='old' WHERE key='schema_version'"); db.commit(); db.close()
+    with socket.socket() as daemon:  # stands in for a daemon of another version holding the port
+        daemon.bind((config.HOST, 0)); port = daemon.getsockname()[1]
+        monkeypatch.setattr(config, "load", lambda: {"port": port, "repos": []})
+        monkeypatch.setattr(sys, "argv", ["context-engine", "status"])
+        from context_engine import cli
+        try:
+            cli.main(); assert False, "should exit"
+        except SystemExit as e:
+            assert "daemon is running" in str(e)
+    import sqlite3
+    assert sqlite3.connect(tmp_path / "i.db").execute("SELECT value FROM meta WHERE key='schema_version'").fetchone() == ("old",)

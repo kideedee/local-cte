@@ -2,8 +2,9 @@
 
 Edges are stored by target *name*, so they are resolved here: among the definitions with that name the best are those whose
 class matches the receiver hint (`refundService.create` -> RefundService), then same file, then same repo, then other repos.
-A capitalised hint is a class name (static call `Tuple.from(...)`): when no candidate's class matches it, the callee is outside
-the index and the edge resolves to nothing. A lower-case hint (a variable) that matches nothing still falls back to file/repo.
+A capitalised hint is a class name (static call `Tuple.from(...)`, or a variable whose declared type ingest found:
+`List<X> items; items.add(...)` -> List): when no candidate's class matches it, the callee is outside the index and the edge
+resolves to nothing. A lower-case hint (a variable of unknown type, e.g. `var`) that matches nothing still falls back to file/repo.
 HTTP edges are a join on the normalised path: server routes of `repo` vs client literals of every repo (a client whose method
 is unknown matches any method; one with a known method matches only that method, or any when the question names none)."""
 from .. import config, store

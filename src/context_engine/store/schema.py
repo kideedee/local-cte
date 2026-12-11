@@ -1,7 +1,7 @@
 """Table definitions and the schema version check: on version mismatch drop everything and rebuild (index data is derived)."""
 import sqlite3
 
-SCHEMA_VERSION = "9"  # 9: unused `repos` table dropped; 8: client path templates (`+` concatenations, constants), getUni/postUni verbs; 7: regular FTS5 table (contentless_delete never decremented the BM25 row/token totals on delete); 6: client route methods; 5: code graph tables; 4: Vietnamese words dropped from indexed text
+SCHEMA_VERSION = "10"  # 10: call hints of variables replaced by their declared class; 9: unused `repos` table dropped; 8: client path templates (`+` concatenations, constants), getUni/postUni verbs; 7: regular FTS5 table (contentless_delete never decremented the BM25 row/token totals on delete); 6: client route methods; 5: code graph tables; 4: Vietnamese words dropped from indexed text
 CACHE_VERSION = 1  # embed-cache.db (PRAGMA user_version); separate from index.db so rebuilds never drop vectors
 SCHEMA = """
 CREATE TABLE files(id INTEGER PRIMARY KEY, repo TEXT NOT NULL, path TEXT NOT NULL, size INT, mtime_ns INT,
@@ -33,11 +33,15 @@ def _version(db: sqlite3.Connection):
         return None
 
 
-def ensure_schema(db: sqlite3.Connection) -> None:
+def ensure_schema(db: sqlite3.Connection, rebuild: bool = True) -> None:
     """Rebuild on version mismatch, in one write transaction: the indexer and embedder threads connect at the same time, the second
-    waits for the first and then finds the schema current."""
-    if _version(db) == SCHEMA_VERSION:
+    waits for the first and then finds the schema current. rebuild=False raises ValueError instead (a running daemon of another
+    version owns the index: dropping its tables under it would make the two rebuild each other's index forever)."""
+    if (v := _version(db)) == SCHEMA_VERSION:
         return
+    if not rebuild:
+        raise ValueError(f"the index has schema {v}, this version of context-engine needs {SCHEMA_VERSION}, and a daemon is "
+                         "running: stop it, start `context-engine serve` from this version, then run this command again")
     db.execute("BEGIN IMMEDIATE")
     try:
         if _version(db) != SCHEMA_VERSION:

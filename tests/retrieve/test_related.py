@@ -128,3 +128,16 @@ def test_static_call_to_unindexed_class_is_not_a_caller(db_root):
     sync_repo(db, "r", str(root))
     assert [c["symbol"] for c in related.symbol(db, "r", "Actor.from")["callers"]] == ["Repo.r"]  # not Repo.q: Tuple is not indexed
     assert [c["symbol"] for c in related.symbol(db, "r", "RefundService.create")["callers"]] == ["RefundApi.create"]  # lower-case hint kept
+
+
+def test_call_on_variable_of_unindexed_type_is_not_a_caller(db_root):
+    db, root = db_root
+    (root / "Cart.java").write_text("package a;\npublic class Cart {\n  void store(String s) {}\n}\n")
+    (root / "Shop.java").write_text("package a;\nimport java.util.*;\nclass Shop {\n  private Cart cart;\n"
+                                    "  void a(Map<String, String> m) { m.store(\"k\", \"v\"); }\n"  # java.util.Map: not indexed
+                                    "  void b() { cart.store(\"x\"); }\n"
+                                    "  void c() { var v = cart; v.store(\"y\"); }\n}\n")  # `var`: type unknown, falls back to file/repo
+    subprocess.run(["git", "-C", str(root), "add", "-A"], check=True)
+    sync_repo(db, "r", str(root))
+    assert [c["symbol"] for c in related.symbol(db, "r", "Cart.store")["callers"]] == ["Shop.b", "Shop.c"]
+    assert [c["symbol"] for c in related.symbol(db, "r", "Shop.a")["callees"]] == []

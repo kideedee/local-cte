@@ -25,9 +25,31 @@ def _tags(grammar: str):
 def _skip(name: str) -> bool:
     return len(name) < config.MIN_SYMBOL or name.lower() in config.STOP_NAMES
 
+def _var_types(root) -> dict:
+    """Declared type of each variable, parameter and field name in the file (`RefundService svc` -> svc: RefundService), so a call
+    hint `svc.create()` can name the receiver's class. shortcut: one map per file, not per scope: a name declared with two
+    different types (or as `var`) is dropped and its calls keep the variable name as hint; scope it if that proves common."""
+    types: dict = {}
+    stack = [root]
+    while stack:
+        n = stack.pop()
+        stack.extend(n.named_children)
+        t = n.child_by_field_name("type")
+        if t is None or n.type not in ("field_declaration", "local_variable_declaration", "formal_parameter",
+                                       "catch_formal_parameter", "enhanced_for_statement", "resource"):
+            continue
+        tname = node_text(t).split("<")[0].split("[")[0].rsplit(".", 1)[-1].strip()
+        names = [d.child_by_field_name("name") for d in n.named_children if d.type == "variable_declarator"] or [n.child_by_field_name("name")]
+        for nm in filter(None, names):
+            v = node_text(nm)
+            types[v] = tname if types.get(v, tname) == tname and tname != "var" else None
+    return {k: v for k, v in types.items() if v}
+
+
 def _tag_rows(root) -> tuple[list, list]:
     lang, q = _tags("java")
     symbols, edges = [], []
+    types = _var_types(root)
     for _, caps in ts.QueryCursor(q).matches(root):
         name_n = caps["name"][0]
         name, line = node_text(name_n), name_n.start_point.row + 1
@@ -43,6 +65,7 @@ def _tag_rows(root) -> tuple[list, list]:
                 if obj is not None and obj.type == "field_access":
                     obj = obj.child_by_field_name("field")
                 hint = node_text(obj) if obj is not None and obj.type == "identifier" else None
+                hint = types.get(hint, hint) if hint and hint[0].islower() else hint  # variable -> its declared class
                 edges.append(("call", qual_name(name_n), name, hint, line))
             elif cap == "reference.class":
                 edges.append(("inherit" if n.type == "superclass" else "call", qual_name(name_n), name, None, line))

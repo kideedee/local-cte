@@ -1,4 +1,5 @@
-"""Tool `search`: validate the query and filters, run the hybrid (BM25 + vector) search, attach index status to the results."""
+"""Tool `search`: validate the query and filters, run the hybrid (BM25 + vector) search, attach index status to the results.
+`status.stale` lists the repos whose last scan failed (their rows may be out of date); empty when all are current."""
 from typing import Annotated, Literal
 from pydantic import Field
 from mcp.server.mcpserver.exceptions import ToolError
@@ -39,6 +40,6 @@ def search(
         last, sem = store.last_scan_any(db), semantic.status(db)
     finally:
         db.close()
-    status = {"indexing": STATE["indexing"], "stale": bool(STATE["errors"]), "last_indexed_at": last, "semantic": sem}
+    status = {"indexing": STATE["indexing"], "stale": sorted(STATE["errors"]), "last_indexed_at": last, "semantic": sem}
     results, truncated = assemble.fit(results, status)
     return {"results": results, "truncated": truncated, "status": status}

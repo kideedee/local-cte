@@ -1,8 +1,18 @@
 """Command line: `context-engine serve | status | reindex | download-models | repo add/remove/list`.
 
 Parses arguments and calls config / store / ingest / server; holds no indexing or search logic."""
-import argparse, sys, time
+import argparse, socket, sys, time
 from . import config, sources
+
+
+def _daemon_running() -> bool:
+    """The daemon holds the configured port; a CLI must then not rebuild an index of another schema version under it."""
+    with socket.socket() as s:
+        try:
+            s.bind((config.HOST, config.load()["port"]))
+            return False
+        except OSError:
+            return True
 
 
 def main() -> None:
@@ -45,7 +55,7 @@ def main() -> None:
                     if not got:
                         sys.exit("indexer is busy (daemon initial index in progress), try again later")
                     config.remove_repo(args.name)
-                    db = store.connect()
+                    db = store.connect(rebuild=not _daemon_running())
                     store.delete_repo(db, args.name)
                     db.commit()
             else:
@@ -61,11 +71,11 @@ def main() -> None:
             with sources.index_lock(config.LOCK_WAIT) as got:
                 if not got:
                     sys.exit("indexer is busy (daemon initial index in progress), try again later")
-                ingest.index_all(args.repo)
+                ingest.index_all(args.repo, rebuild=not _daemon_running())
             print(f"reindexed in {time.time() - t:.1f}s", {k: v for k, v in ingest.STATE["errors"].items()} or "")
         else:  # status
             from . import store
-            db = store.connect()
+            db = store.connect(rebuild=not _daemon_running())
             for x in config.load()["repos"]:
                 last = store.last_scan(db, x['name'])
                 print(f"{x['name']}: {store.repo_stats(db, x['name'])[0]} files, last scan {last or 'never'}")

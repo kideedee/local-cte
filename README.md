@@ -1,155 +1,113 @@
 # context-engine
 
-A local code search engine for Claude Code. It indexes your git repositories (BM25 + local embeddings + a code graph)
-and serves them over MCP on `127.0.0.1`, so Claude can answer "where is X handled" with a few ranked file/line hits
-instead of reading whole directories. Everything runs on your machine; the only network use is `download-models`.
+## 1. What it is
 
-## Requirements
+context-engine is a code search engine that runs on your own machine and plugs into Claude Code through MCP.
 
-- Python 3.14, [uv](https://docs.astral.sh/uv/), git
-- About 1 GB disk for the default model, 1.5 GB RAM for the daemon (measured; see `eval/results/phase8-gate.md`)
+Without it, Claude finds code by listing folders and reading files, one tool call at a time. With it, Claude asks one question
+("where are refunds created?") and gets back a few ranked files and line numbers.
 
-## Install
+How it works:
 
-```
+- It indexes your git repos and keeps the index fresh as you edit (re-scan every 5 seconds).
+- It combines keyword search (BM25), search by meaning (a local embedding model), and a code graph (who calls what, which code
+  serves or calls an HTTP route).
+- It runs entirely locally. Your code never leaves the machine; only the one-time model download uses the network.
+
+Scope: code only (Java, Python, JS/TS, Go, Kotlin, SQL, YAML, ...); documents are not indexed. The code graph is Java only.
+Questions should be in English.
+
+## 2. Results
+
+Measured on a real 15-repo Java project (60 questions, each run 3 times per model), Claude Code with and without the engine.
+Full details: [eval/results/SUMMARY.md](eval/results/SUMMARY.md).
+
+| | Sonnet without | Sonnet with | Opus without | Opus with |
+|---|---|---|---|---|
+| Found the right file (R@10) | 0.897 | **0.939** | 0.944 | **0.978** |
+| Tokens per question | 286k | **129k** | 373k | **181k** |
+| Time per question (median) | 14.5 s | **5.8 s** | 20.9 s | **10.7 s** |
+| Cost per question | $0.105 | **$0.086** | $0.267 | **$0.208** |
+
+In short: about **half the tokens**, about **2× faster**, about **20% cheaper**, and slightly more accurate.
+
+The engine itself answers in about 0.2 s, and indexes about 1,500 files in 3 s on a laptop (Apple M1 Pro, CPU only).
+
+## 3. Download and install
+
+You need Python 3.14, [uv](https://docs.astral.sh/uv/) and git. The model takes about 600 MB of disk. The daemon uses about
+1.5 GB of RAM.
+
+```bash
 git clone <this repo> && cd context-engine
+```
+
+```bash
 uv tool install .
+```
+
+```bash
 context-engine download-models
 ```
 
-`uv tool install .` copies the package into uv's tool directory (isolated venv, `context-engine` on your PATH; run
-`uv tool update-shell` if it is not). After pulling changes run `uv tool install --reinstall .`. For development use
-`uv tool install --editable .` instead: the tool then runs the source tree directly.
+Register the repos you want to search (each must be a git working tree), then start the daemon:
 
-### What `download-models` fetches
-
-| What | Size | Licence |
-|---|---|---|
-| `qwen3-embedding-0.6b` int8 ONNX (default embedding model; `onnx-community/Qwen3-Embedding-0.6B-ONNX`) | about 600 MB | Apache-2.0 (base model Qwen/Qwen3-Embedding-0.6B) |
-| tree-sitter Java grammar (via `tree-sitter-language-pack`) | few MB | permissive |
-
-A lighter embedding model, `multilingual-e5-small` (129 MB, MIT), can be set as `model` for small machines; it ranked
-lower in the bake-off (eval/results/phase4-bakeoff.md). `download-models all` fetches both. Run `download-models` again
-after changing `model`.
-
-Where models live (first match wins): env `CONTEXT_ENGINE_MODELS`, `models_dir` in config.toml (a relative path is taken relative to the config.toml folder), `./models` next to a
-source checkout (the dev setup), otherwise `~/.context-engine/models`.
-
-## Use
-
-```
-context-engine repo add /path/to/repo [--name NAME]   # must be a git working tree
-context-engine repo list
-context-engine repo remove NAME                       # also deletes its index rows
-context-engine serve                                  # the daemon, foreground; Ctrl-C to stop
-context-engine status                                 # files per repo, last scan, db size
-context-engine reindex NAME | --all                   # force a full re-scan (waits up to 30 s for the index lock)
+```bash
+context-engine repo add /path/to/your/repo
 ```
 
-The daemon indexes all registered repos on start, then re-scans every 5 s (edits show up in search within seconds) and embeds
-new chunks in the background. Search works before embedding finishes (lexical only, `semantic: "building"`). Vectors are cached
-by content in `~/.context-engine/embed-cache.db`, so rebuilding the index does not re-embed unchanged chunks.
-
-### Register with Claude Code
-
+```bash
+context-engine serve
 ```
+
+The first start indexes your repos in seconds. The embedding model then works in the background (about 15 minutes for 2,000
+chunks); search already works with keywords meanwhile.
+
+Other commands: `context-engine status`, `context-engine repo list`, `context-engine repo remove NAME`,
+`context-engine reindex NAME | --all`.
+
+To upgrade: stop the daemon, run `git pull` and `uv tool install --reinstall .`, then start `serve` again.
+
+Settings live in `~/.context-engine/config.toml` (`port`, default 6700; `model`; `threads`). Logs are in
+`~/.context-engine/daemon.log`.
+
+## 4. Integration example
+
+Connect it to Claude Code once:
+
+```bash
 claude mcp add --transport http context-engine http://127.0.0.1:6700/mcp
 ```
 
-(use the port from config.toml if you changed it). Tools:
+Then just ask Claude about your code as usual, for example:
 
-- `search(query, keywords?, repos?, langs?, path_glob?, kind?, k=10)`: ranked chunks `{repo, path, start_line, end_line, symbol, kind, score, why, snippet}`,
-  at most 3 per file, plus `status`. `query` is a natural-language English question; `keywords` are likely identifiers
-  (`["refund", "RefundService"]`), which greatly improves recall; `kind` is `code` or `api` (HTTP route handlers); `k` is 1-50.
-- `related(repo, symbol | route)`: code graph. For a `symbol` (`method`, `Class`, `Class.method`): definitions, callers, callees,
-  inherited_by, imported_by. For a `route` (`POST /refunds/{id}`): server handlers and client call sites in any repo.
-- `index_status()`: per-repo files, chunks, embedded count, last scan, errors, `semantic` state.
+> Where do we validate the refund amount before saving?
 
-## Config
+Claude calls the engine's `search` tool:
 
-`~/.context-engine/config.toml` (the directory itself can be moved with env `CONTEXT_ENGINE_HOME`). `repo add/remove` rewrite the
-file but keep the other keys.
-
-| key | default | env override | meaning |
-|---|---|---|---|
-| `port` | `6700` | | daemon port (host is always 127.0.0.1) |
-| `model` | `qwen3-embedding-0.6b` | `CONTEXT_ENGINE_MODEL` | embedding model; changing it re-embeds |
-| `device` | `cpu` | | `cpu` or `cuda` (needs a CUDA onnxruntime build) |
-| `threads` | CPU count | `CONTEXT_ENGINE_THREADS` | onnxruntime threads for the embedder |
-| `models_dir` | see above | `CONTEXT_ENGINE_MODELS` | model directory |
-
-Data lives in `~/.context-engine/`: `index.db`, `embed-cache.db`, `daemon.log`, `index.lock`.
-
-## Scope
-
-- Code only: Java, Python, JS/TS, Go, Kotlin, SQL, YAML/JSON/XML/properties and similar. Documents (md, txt, pdf, docx) are never indexed.
-  Only Java is parsed with tree-sitter (symbols, call graph, routes); other languages get line-window chunks.
-- English queries. Vietnamese words (any word with a Vietnamese-only letter) are dropped from indexed and embedded text.
-- Files over 1 MiB, generated files and build/vendor directories are skipped. `.gitignore` is respected.
-
-## Troubleshooting
-
-- `port 6700 in use; set port in config.toml`: another daemon (or program) holds the port. Stop it or change `port`, then re-register with Claude Code.
-- `index_status` says `semantic: "unavailable"`: model files are missing at the model directory. Run `context-engine download-models`
-  (or fix `models_dir`). Search keeps working lexically in the meantime.
-- `reindex`: "indexer is busy": the daemon is running its initial index and holds the index lock; retry in a minute. While the
-  daemon runs you rarely need `reindex` at all.
-- After upgrading, the index is rebuilt automatically when the schema version changed (first start is slower; embeddings come
-  from the cache, so it stays cheap).
-- HTTP `421 Misdirected Request` from `/mcp`: the MCP library rejects a `Host` header without a port (DNS-rebinding protection).
-  Claude Code sends `127.0.0.1:6700`, so it is fine; when testing with curl use `http://127.0.0.1:6700/mcp`, not a name or a proxy.
-- Daemon log: `~/.context-engine/daemon.log`. A tool error "internal error, see daemon.log" has a traceback there.
-- Memory: the daemon holds about 1.3-1.5 GB (model) and peaks near 2 GB during a full cold embedding of about 1,900 chunks (measured on an M1 Pro). `threads` hardly changes memory; it trades speed for CPU load.
-
-## Run as a login service (optional examples)
-
-Nothing here is installed for you. Adjust the paths (`which context-engine`).
-
-macOS, `~/Library/LaunchAgents/dev.context-engine.plist`, then `launchctl load ~/Library/LaunchAgents/dev.context-engine.plist`:
-
-```xml
-<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0"><dict>
-  <key>Label</key><string>dev.context-engine</string>
-  <key>ProgramArguments</key><array><string>/Users/YOU/.local/bin/context-engine</string><string>serve</string></array>
-  <key>RunAtLoad</key><true/>
-  <key>KeepAlive</key><true/>
-  <key>StandardErrorPath</key><string>/Users/YOU/.context-engine/launchd.err</string>
-</dict></plist>
+```json
+{"query": "validate refund amount before saving", "keywords": ["refund", "amount", "validate"]}
 ```
 
-Linux, `~/.config/systemd/user/context-engine.service`, then `systemctl --user enable --now context-engine`:
+and gets back ranked hits like:
 
-```ini
-[Unit]
-Description=context-engine MCP daemon
-
-[Service]
-ExecStart=%h/.local/bin/context-engine serve
-Restart=on-failure
-
-[Install]
-WantedBy=default.target
+```json
+{"results": [{"repo": "payment", "path": "src/main/java/a/RefundService.java", "start_line": 42, "end_line": 77,
+              "symbol": "RefundService.create", "score": 0.031, "snippet": "..."}],
+ "status": {"semantic": "ready", "stale": []}}
 ```
 
-## Evaluation harness (`eval/`)
+The engine offers three tools:
 
-`eval/gold.jsonl` holds 41 reviewed English questions with hand-checked answer files over the Java corpus. `eval/run_engine.py`
-queries a running daemon directly and `eval/score.py` reports Recall@5/10, MRR and latency:
+| Tool | Use it for |
+|---|---|
+| `search` | Find code by a question or keywords; filter by repo, language, path or `kind: "api"` |
+| `related` | Who calls a method, what it calls, who extends a class; or which handler serves `POST /refunds/{id}` and who calls it |
+| `index_status` | Check files, chunks and errors per repo |
 
-```
-uv run python eval/run_engine.py --url http://127.0.0.1:6700/mcp --corpus <corpus root> --out eval/results/x.jsonl
-uv run python eval/score.py eval/results/x.jsonl --gold eval/gold.jsonl --corpus <corpus root>
-```
+Tip: add a line to your project's `CLAUDE.md` such as "Use the context-engine `search` tool before reading folders to find
+code", so Claude reaches for it first.
 
-`eval/gold-smartport.jsonl` (60 questions, 12 of them api) and `eval/routes-smartport.jsonl` (33 routes for `eval/run_routes.py`) cover
-a second corpus, the SmartPort multi-module repo indexed as one repo named `smartport`; pass `--gold eval/gold-smartport.jsonl` /
-`--routes eval/routes-smartport.jsonl` and the folder that contains `smartport/` as `--corpus`.
+---
 
-`eval/run_baseline.py` runs Claude itself (`claude -p`, Sonnet) with or without the MCP server (`--mcp`): quick = 10 queries x 1 run,
-`--full` = all queries, Sonnet and Opus, 3 runs (costs money; only on request). Phase gates and results are in `eval/results/phase*-gate.md`.
-
-## Development
-
-`uv run pytest`; layout and conventions are in `CLAUDE.md`; the design is in `openspec/changes/local-context-engine/`.
+Development: `uv run pytest`; conventions in [CLAUDE.md](CLAUDE.md); design in `openspec/changes/local-context-engine/`.

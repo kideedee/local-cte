@@ -102,5 +102,6 @@ def get(name: str | None = None) -> Embedder | None:
         return None
     with _lock:
         if name not in _loaded:
+            _loaded.clear()  # one model in RAM: after a model switch the old one (~1 GB) is never used again
             _loaded[name] = Embedder(name, cfg["device"])
         return _loaded[name]
