@@ -10,7 +10,7 @@ src/context_engine/
   sources/      file, path and git I/O: files.py (read, stat, lock), git.py, paths.py (glob, language/kind)
   store/        SQLite: connection, schema, one file per table
   ingest/       sources -> rows: select.py, chunk/, sync.py, embed.py (vector worker), graph.py (symbols, edges), routes.py (server routes, client paths, constants), resolve.py (paths built from constants). Code only: documents (`config.DOC_EXT`) are never indexed
-  retrieve/     query -> results: lexical.py, semantic.py, symbol.py, localise.py, fusion.py, rerank.py (optional, off by default), assemble.py (dedupe + 16,000-char response budget), related.py (graph queries)
+  retrieve/     query -> results: lexical.py, semantic.py, symbol.py, localise.py, fusion.py, assemble.py (dedupe + 16,000-char response budget), related.py (graph queries)
   server/       daemon + MCP tools
 ```
 - Dependency direction: `server` -> `ingest` / `retrieve` -> `store` / `sources` / `text` / `embedding` -> `config`. `ingest` and `retrieve` never import each other; nothing below `server` imports `server`.
@@ -39,7 +39,7 @@ src/context_engine/
 - All indexing logic lives in `ingest/`: file selection policy in `select.py`, chunkers in `chunk/` (shared `Chunk` type in `chunk/base.py`), indexing one file, incremental sync, full rebuild and `STATE` in `sync.py`; graph rows run inside the file's transaction: symbols/edges from the tags query and imports in `graph.py`, JAX-RS and OpenAPI routes, client paths (literals and `+` templates) and string constants in `routes.py`; paths built from constants are completed by `resolve.resolve_routes` after each sync. Raw file operations come from `sources/`.
 
 ## Retrieve
-- Query side lives in `retrieve/`: one module per retriever (`lexical.py`, `semantic.py`, `symbol.py`), plus `localise.py` and `fusion.py` (RRF + grouping by file + snippets; `fusion.search` is what the search tool calls), `rerank.py` (optional cross-encoder over the top fused chunks, behind config `rerank`, default off: it failed the phase-7 gate), `assemble.py` (drop chunks overlapping a better chunk of the same file; keep the response, measured as the pretty-printed JSON MCP sends, within `RESPONSE_CHARS`) and `related.py` (what the `related` tool calls: name resolution, route join).
+- Query side lives in `retrieve/`: one module per retriever (`lexical.py`, `semantic.py`, `symbol.py`), plus `localise.py` and `fusion.py` (RRF + grouping by file + snippets; `fusion.search` is what the search tool calls), `assemble.py` (drop chunks overlapping a better chunk of the same file; keep the response, measured as the pretty-printed JSON MCP sends, within `RESPONSE_CHARS`) and `related.py` (what the `related` tool calls: name resolution, route join).
 
 ## Server
 - `server/daemon.py`: port check, logging, uvicorn, HTTP app lifespan, starting the background indexer and embedder threads (`ingest.poll_forever`, `ingest.embed_forever`).

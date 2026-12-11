@@ -20,7 +20,7 @@ Questions should be in English.
 ## 2. Results
 
 Measured on a real 15-repo Java project (60 questions, each run 3 times per model), Claude Code with and without the engine.
-Full details: [eval/results/SUMMARY.md](eval/results/SUMMARY.md).
+Full details: [results/SUMMARY.md on the `eval` branch](https://github.com/kideedee/local-cte/blob/eval/results/SUMMARY.md).
 
 | | Sonnet without | Sonnet with | Opus without | Opus with |
 |---|---|---|---|---|
@@ -48,7 +48,7 @@ You need Python 3.14, [uv](https://docs.astral.sh/uv/) and git. The model takes 
 1.5 GB of RAM.
 
 ```bash
-git clone <this repo> && cd context-engine
+git clone https://github.com/kideedee/local-cte.git && cd local-cte   # default branch: master
 ```
 
 ```bash
@@ -119,4 +119,16 @@ code", so Claude reaches for it first.
 
 ---
 
-Development: `uv run pytest`; conventions in [CLAUDE.md](CLAUDE.md); design in `openspec/changes/local-context-engine/`.
+## 5. Branches
+
+One branch per implementation; branches share no history and are never merged.
+
+| Branch | Content | Clone |
+|---|---|---|
+| `master` (default) | This implementation | `git clone https://github.com/kideedee/local-cte.git` |
+| `rust` | Rust implementation (work in progress) | `git clone -b rust https://github.com/kideedee/local-cte.git` |
+| `eval` | Scoring scripts, gold sets and results, shared by all implementations | `git clone -b eval https://github.com/kideedee/local-cte.git` |
+
+Only one implementation runs per machine (they share `~/.context-engine/`); switching rebuilds the index and the embedding cache.
+
+Development: `uv run pytest`; conventions in [CLAUDE.md](CLAUDE.md).
