@@ -6,7 +6,10 @@ rust-version = "1.92"
 
 [dependencies]
 anyhow = "1.0.105"
+hex = "0.4"
 regex = "1.13.2"
+rusqlite = { version = "0.44", features = ["bundled"] }
+sha1 = "0.10"
 toml = "1.2.3"
 unicode-normalization = "0.1.26"
 
