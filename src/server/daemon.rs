@@ -65,6 +65,11 @@ pub fn serve() -> Result<()> {
     }
     std::fs::create_dir_all(config::home())?;
     init_logging()?;
+    // set before either thread starts, so the embedder cannot run ahead of the first index pass
+    crate::ingest::sync::STATE
+        .lock()
+        .expect("state mutex poisoned")
+        .indexing = true;
     std::thread::Builder::new()
         .name("indexer".into())
         .spawn(|| {

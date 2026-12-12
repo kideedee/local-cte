@@ -132,6 +132,14 @@ pub fn embed_forever(interval: Duration) -> Result<Infallible> {
     let mut last_sig = None;
     loop {
         let mut round = || -> Result<()> {
+            // wait for the first index pass: batches cut from a half-built index give other vectors (int8 batch quantisation)
+            if super::sync::STATE
+                .lock()
+                .expect("state mutex poisoned")
+                .indexing
+            {
+                return Ok(());
+            }
             let Some(emb) = embedding::get()? else {
                 return Ok(());
             };

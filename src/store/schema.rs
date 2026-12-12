@@ -81,12 +81,27 @@ pub fn ensure_schema(db: &Connection, rebuild: bool) -> Result<()> {
     }
 }
 
+/// Empty the cache on version mismatch, in one write transaction with a re-check (the embedder thread and a search can
+/// open it at the same time, as in `ensure_schema`).
 pub fn ensure_cache_schema(db: &Connection) -> Result<()> {
-    let v: i64 = db.query_row("PRAGMA user_version", [], |r| r.get(0))?;
-    if v != CACHE_VERSION {
-        db.execute_batch("DROP TABLE IF EXISTS vectors")?;
-        db.execute_batch("CREATE TABLE vectors(hash TEXT PRIMARY KEY, vec BLOB NOT NULL, last_used TEXT NOT NULL) WITHOUT ROWID")?;
-        db.execute_batch(&format!("PRAGMA user_version={CACHE_VERSION}"))?;
+    let version = || -> Result<i64> { Ok(db.query_row("PRAGMA user_version", [], |r| r.get(0))?) };
+    if version()? == CACHE_VERSION {
+        return Ok(());
     }
-    Ok(())
+    db.execute_batch("BEGIN IMMEDIATE")?;
+    let run = || -> Result<()> {
+        if version()? != CACHE_VERSION {
+            db.execute_batch("DROP TABLE IF EXISTS vectors")?;
+            db.execute_batch("CREATE TABLE vectors(hash TEXT PRIMARY KEY, vec BLOB NOT NULL, last_used TEXT NOT NULL) WITHOUT ROWID")?;
+            db.execute_batch(&format!("PRAGMA user_version={CACHE_VERSION}"))?;
+        }
+        Ok(())
+    };
+    match run() {
+        Ok(()) => Ok(db.execute_batch("COMMIT")?),
+        Err(e) => {
+            let _ = db.execute_batch("ROLLBACK");
+            Err(e)
+        }
+    }
 }
