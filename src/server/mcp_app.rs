@@ -103,7 +103,11 @@ pub fn call(name: &str, a: Option<JsonObject>) -> CallToolResult {
                 config::RESPONSE_CHARS,
             )
         }
-        "related" => related::run(&config::load()?.repos, args(a)?),
+        "related" => {
+            let a: related::Args = args(a)?;
+            let db = store::connect(true)?;
+            related::run(&db, &config::load()?.repos, a)
+        }
         "index_status" => {
             let db = store::connect(true)?;
             index_status::run(&db, &config::load()?.repos, &STATE, &Daemon)

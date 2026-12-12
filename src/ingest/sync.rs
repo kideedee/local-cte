@@ -6,6 +6,7 @@
 //! STATE (indexing flag + per-repo errors) is read by the MCP tools to report index status.
 use super::chunk::chunk_file;
 use super::select::{Rules, overrides, read_if_indexable};
+use super::{graph, resolve};
 use crate::config::{self, Repo};
 use crate::sources;
 use crate::store::{self, Connection};
@@ -98,23 +99,30 @@ pub fn index_file(
         kind,
         now,
     )?;
-    let rows: Vec<store::ChunkIn> = chunk_file(rel, &lang, kind, text)?
-        .into_iter()
+    let chunks = chunk_file(rel, &lang, kind, text)?;
+    let rows: Vec<store::ChunkIn> = chunks
+        .iter()
         .map(|c| {
             let (body, sym) = (drop_vi(&c.text), drop_vi(c.symbol.as_deref().unwrap_or("")));
             store::ChunkIn {
                 start_line: c.start as i64,
                 end_line: c.end as i64,
-                kind: c.kind,
+                kind: c.kind.clone(),
                 idents: idents(&format!("{body} {sym}")),
                 hash: chunk_hash(name, rel, c.symbol.as_deref(), &c.text),
-                symbol: c.symbol,
+                symbol: c.symbol.clone(),
                 body,
             }
         })
         .collect();
-    store::insert_chunks(db, fid, &words.join(" "), &rows)
-    // group 6: graph extraction here, a failure must not lose the file's chunks
+    store::insert_chunks(db, fid, &words.join(" "), &rows)?;
+    // a graph failure must not lose the file's chunks
+    if let Err(e) =
+        graph::extract(&lang, text, &chunks).and_then(|g| store::insert_graph(db, fid, &g))
+    {
+        log::error!("graph extraction failed: {name}/{rel}: {e:#}");
+    }
+    Ok(())
 }
 
 /// What the embedding model sees (design D9): `repo/path`, symbol, chunk text, without Vietnamese words.
@@ -222,7 +230,11 @@ impl Syncer {
             }
         }
         self.rules.insert(name.to_string(), rules);
-        // group 6: `resolve_routes` here when anything changed (constants of this repo may complete route paths of any repo)
+        if changed > 0 {
+            // constants of this repo may complete route paths of any repo
+            store::begin(db)?;
+            resolve::resolve_routes(db)?;
+        }
         if changed > 0 || store::last_scan(db, name)?.is_none() {
             store::begin(db)?;
             store::set_scan_time(db, name, &now)?;

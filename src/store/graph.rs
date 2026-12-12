@@ -9,7 +9,7 @@ use rusqlite::{Connection, params, params_from_iter};
 /// (name, qual, kind, start, end)
 pub type SymbolIn = (String, String, String, i64, i64);
 /// (kind, src, dst, hint, line)
-pub type Edge = (String, String, String, Option<String>, i64);
+pub type Edge = (String, Option<String>, String, Option<String>, i64);
 /// (name, expr)
 pub type ConstIn = (String, String);
 
@@ -19,8 +19,8 @@ pub struct RouteIn {
     pub method: Option<String>,
     pub base: Option<String>,
     pub expr: Option<String>,
-    pub path: String,
-    pub norm: String,
+    pub path: Option<String>, // None until `resolve_routes` completes a route written with constants
+    pub norm: Option<String>,
     pub symbol: Option<String>,
     pub line: i64,
 }
@@ -271,7 +271,7 @@ pub fn route_rows(
     Ok(rows.collect::<Result<_, _>>()?)
 }
 
-/// (id, file_id, repo, base, expr, path)
+/// (id, file_id, repo, base, expr, norm)
 #[derive(Debug, Clone, PartialEq)]
 pub struct ServerExpr {
     pub id: i64,
@@ -279,7 +279,7 @@ pub struct ServerExpr {
     pub repo: String,
     pub base: Option<String>,
     pub expr: Option<String>,
-    pub path: Option<String>,
+    pub norm: Option<String>,
 }
 
 /// Server routes written with constant expressions.
@@ -295,7 +295,7 @@ pub fn server_route_exprs(db: &Connection) -> Result<Vec<ServerExpr>> {
             repo: r.get(2)?,
             base: r.get(3)?,
             expr: r.get(4)?,
-            path: r.get(5)?,
+            norm: r.get(5)?,
         })
     })?;
     Ok(rows.collect::<Result<_, _>>()?)
@@ -354,7 +354,12 @@ pub fn all_consts(db: &Connection) -> Result<Vec<ConstRow>> {
     Ok(rows.collect::<Result<_, _>>()?)
 }
 
-pub fn set_route_path(db: &Connection, route_id: i64, path: &str, norm: &str) -> Result<()> {
+pub fn set_route_path(
+    db: &Connection,
+    route_id: i64,
+    path: Option<&str>,
+    norm: Option<&str>,
+) -> Result<()> {
     db.execute(
         "UPDATE routes SET path=?, norm=? WHERE id=?",
         params![path, norm, route_id],

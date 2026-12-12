@@ -2,7 +2,7 @@
 
 uv run --project W/context-engine-python python tests/fixtures/gen_fixtures.py --python-src W/context-engine-python/src
 
-Writes text.json, sources.json, config.json, chunks.json, index_rows.json, tools.json and embeddings.json (+ the sample files under chunks/) beside this script.
+Writes graph.json (+ graph/), text.json, sources.json, config.json, chunks.json, index_rows.json, tools.json and embeddings.json (+ the sample files under chunks/) beside this script.
 Later groups extend it (graph, embeddings, tools)."""
 import argparse, fnmatch, hashlib, itertools, json, os, sys, tempfile
 from pathlib import Path
@@ -217,4 +217,47 @@ dump("embeddings.json", {"model": config.MODEL, "revision": config.MODEL_SPECS[c
                          "texts": [[t, True, [round(float(x), 7) for x in v]] for t, v in zip(QUERIES, vq)] + [[t, False, [round(float(x), 7) for x in v]] for t, v in zip(DOCS, vd)],
                          "keys": [[m, h, embedding.key(m, h)] for m in config.MODEL_SPECS for h in ("abc", "")],
                          "int8": [[[0.5, -0.5, 0.0039, 0.0118, 1.0, -1.0, 0.999, 0.00393700787], embedding.to_int8(__import__("numpy").array([0.5, -0.5, 0.0039, 0.0118, 1.0, -1.0, 0.999, 0.00393700787], __import__("numpy").float32)).tolist()]]})
+# ---- code graph (graph.json): symbols, edges, routes, consts of a fixture Java project (+ one OpenAPI file) after index_file and resolve_routes
+from context_engine.ingest import resolve  # noqa: E402
+GR = out / "graph"
+GRAPH_FILES = {
+    "Uris.java": 'package a;\npublic class Uris { public static final String ROOT = "/refunds"; static final String SUB = ROOT + "/sub"; }\n',
+    "Paths.java": 'package c;\npublic interface Paths { String ITEMS = "refunds/{refundId}/items"; String OTHER = Uris.ROOT + "/other/" + MISSING; }\n',
+    "RefundApi.java": "package a;\nimport jakarta.ws.rs.*;\nimport a.RefundService;\nimport java.util.List;\nimport a.util.*;\n@Path(Uris.ROOT)\npublic class RefundApi {\n  private RefundService refundService;\n"
+                      "  @POST @Path(\"/{refundId}/\")\n  public void create(String refundId) { refundService.create(refundId); this.refundService.audit(); }\n  @GET\n  public void list() { helper(); }\n"
+                      "  @GET @PUT @Path(Uris.SUB)\n  void multi() {}\n  @DELETE @Path(\"x\" + Uris.ROOT)\n  void weird() {}\n  @Path(value = \"/v\", name = \"n\") @HEAD void head() {}\n"
+                      "  class Inner { @OPTIONS void opt() { new Helper(); } }\n}\n",
+    "RefundService.java": "package a;\npublic class RefundService {\n  public void create(String id) {}\n  void helper() {}\n  void audit() {}\n}\nclass AuditService { void create(String id) {} }\n"
+                          "interface Marker {}\nenum Color { RED; void paint() {} }\nrecord Pair(int a) { void swap() {} }\n",
+    "RefundServiceImpl.java": "package a;\nclass RefundServiceImpl extends RefundService implements Marker, Comparable<RefundService> { RefundServiceImpl() { super(); } }\n",
+    "Client.java": 'package b;\npublic class Client {\n  String url = "${BASE}/ignored";\n  String p = "http://h/Refunds/12";\n  String q = "/refunds/";\n  static final String K = "/const/path";\n'
+                  '  void f() { caller.getMono(p); }\n}\n',
+    "TemplateCaller.java": 'package c;\nclass TemplateCaller {\n  String BASE;\n  @ConfigProperty(name = "a", defaultValue = "/cfg/{id}") String cfg;\n  void items(String id) {\n'
+                           '    String uri = BASE + "/" + Paths.ITEMS.replace("{refundId}", id);\n    caller.getUni(uri, headers);\n  }\n  void changes(String type) {\n'
+                           '    String uri = baseUrl + "/refunds/" + type.name() + "/changes";\n    caller.postUni(uri, body);\n  }\n  void log(String x) { log.info("refund " + x + " done"); }\n'
+                           '  void other() { caller.putAbs(Paths.OTHER); caller.requestToMono(HttpMethod.PATCH, h, cfg, body); String t = (Uris.ROOT + "/p\\"q/Ü"); }\n'
+                           '  void m(Map<String, String> m, List<Item> l, var v) { m.store("/x/y", 1); l.add(null); Actor.from("/a/b"); String[] arr; for (Cart c : carts) { c.store(null); } }\n}\n',
+    "Shop.java": "package a;\nimport java.util.*;\nclass Shop {\n  private Cart cart;\n  void a(Map<String, String> m) { m.store(\"k\", \"v\"); }\n  void b() { cart.store(\"x\"); }\n"
+                 "  void c() { var v = cart; v.store(\"y\"); }\n  void d() { try (Cart r = new Cart()) { r.store(\"z\"); } catch (Exception e) { e.printStackTrace(); } }\n}\n",
+    "Cart.java": "package a;\npublic class Cart {\n  void store(String s) {}\n}\n",
+    "Broken.java": "package a;\nclass Broken { void f( { }\n",
+    "openapi.yaml": "openapi: 3.0.0\npaths:\n  /refunds/{id}:\n    get:\n      summary: Get\n    post:\n      summary: Create\n  /pets:\n    delete:\n      summary: D\n",
+}
+GR.mkdir(exist_ok=True)
+gdb = store.connect()
+graph_rows = {}
+for rel, body in GRAPH_FILES.items():
+    (GR / rel).write_text(body)
+    t = sources.read_text(str(GR / rel))
+    lang, kind = sources.file_meta(rel)
+    graph_rows[rel] = [list(map(lambda r: list(r), x)) for x in sync.graph.extract(lang, kind, t, chunk_file(rel, lang, kind, t))]
+    sync.index_file(gdb, "r", rel, t, 1, 2, "now")
+resolve.resolve_routes(gdb)
+gdb.commit()
+q = lambda sql: [list(r) for r in gdb.execute(sql).fetchall()]
+dump("graph.json", {"extract": graph_rows,
+    "symbols": q("SELECT f.path,s.name,s.lname,s.qual,s.kind,s.start_line,s.end_line FROM symbols s JOIN files f ON f.id=s.file_id ORDER BY 1,2,3,4,5,6,7"),
+    "edges": q("SELECT f.path,e.kind,e.src,e.dst,e.hint,e.line FROM edges e JOIN files f ON f.id=e.file_id ORDER BY 1,2,3,4,5,6"),
+    "routes": q("SELECT f.path,r.role,r.method,r.base,r.expr,r.path,r.norm,r.symbol,r.line FROM routes r JOIN files f ON f.id=r.file_id ORDER BY 1,2,3,4,5,6,7,8,9"),
+    "consts": q("SELECT f.path,c.name,c.expr FROM consts c JOIN files f ON f.id=c.file_id ORDER BY 1,2,3")})
 print("fixtures written to", out)

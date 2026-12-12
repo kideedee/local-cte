@@ -212,7 +212,17 @@ async fn daemon_serves_the_three_tools() {
         text(&res),
         "Error executing tool related: give exactly one of symbol or route"
     );
-    let res = call("related", json!({"repo": "r", "symbol": "refund"})).await; // graph arrives in group 6
+    let res = call(
+        "related",
+        json!({"repo": "r", "symbol": "RefundService.refund"}),
+    )
+    .await;
+    let v = res.structured_content.unwrap();
+    assert_eq!(
+        (&v["found"], &v["definitions"][0]["line"]),
+        (&json!(true), &json!(3))
+    );
+    let res = call("related", json!({"repo": "r", "symbol": "Nope"})).await;
     assert_eq!(res.structured_content.unwrap()["found"], false);
     let res = call(
         "related",

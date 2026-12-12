@@ -2,7 +2,7 @@
 //! grouping by file (a file ranks by its best chunk, at most FILE_CHUNKS chunks per file, k files) and snippets.
 //! `why` lists the contributing signals.
 use super::semantic::Vectors;
-use super::{Hit, assemble, lexical, localise};
+use super::{Hit, assemble, lexical, localise, symbol};
 use crate::config::{self, RrfWeights};
 use crate::store::Connection;
 use anyhow::Result;
@@ -61,11 +61,17 @@ pub fn search(
     k: usize,
 ) -> Result<Vec<Hit>> {
     let toks = lexical::tokens(query, keywords);
-    // list order is Python's: bm25, sym (group 6 inserts it here), vec; it decides `why` order
-    let mut lists = vec![(
-        "bm25",
-        lexical::hits(db, &toks, repos, langs, path_glob, kind)?,
-    )];
+    // list order is Python's: bm25, sym, vec; it decides `why` order
+    let mut lists = vec![
+        (
+            "bm25",
+            lexical::hits(db, &toks, repos, langs, path_glob, kind)?,
+        ),
+        (
+            "sym",
+            symbol::hits(db, query, keywords, repos, langs, path_glob, kind)?,
+        ),
+    ];
     match vectors.hits(db, query, keywords, repos, langs, path_glob, kind) {
         Ok(v) => lists.push(("vec", v)),
         // a broken model must not take lexical search down

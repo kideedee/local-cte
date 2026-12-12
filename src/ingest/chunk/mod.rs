@@ -10,6 +10,7 @@ mod openapi;
 use crate::config;
 use anyhow::Result;
 pub use base::Chunk;
+pub(crate) use code::parser;
 
 /// Chunks of one file; never empty (an empty file yields one empty chunk so its path stays searchable).
 pub fn chunk_file(rel: &str, lang: &str, kind: &str, text: &str) -> Result<Vec<Chunk>> {

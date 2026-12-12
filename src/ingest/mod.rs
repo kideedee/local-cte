@@ -5,5 +5,8 @@
 //! Depends only on config, sources, text, embedding and store; never uses `retrieve` or `server`.
 pub mod chunk;
 pub mod embed;
+pub mod graph;
+pub mod resolve;
+pub mod routes;
 pub mod select;
 pub mod sync;

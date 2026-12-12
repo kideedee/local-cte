@@ -1,0 +1,10 @@
+openapi: 3.0.0
+paths:
+  /refunds/{id}:
+    get:
+      summary: Get
+    post:
+      summary: Create
+  /pets:
+    delete:
+      summary: D

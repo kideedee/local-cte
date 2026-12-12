@@ -183,6 +183,10 @@ pub const MIN_SYMBOL: usize = 4; // shorter names are never graph edges or symbo
 pub const STOP_NAMES: &[&str] = &[
     "get", "set", "init", "main", "run", "handle", "new", "test", "string", "self", "this",
 ];
+/// identifier-shaped words of a query, for the symbol retriever
+pub static SYMBOL_WORD: LazyLock<Regex> = LazyLock::new(|| re(r"[A-Za-z][A-Za-z0-9_]*"));
+/// camelCase or snake_case: the words of a query that may name a symbol without a keyword
+pub static SYMBOL_SHAPED: LazyLock<Regex> = LazyLock::new(|| re(r"[a-z][A-Z]|_"));
 pub const SYMBOL_CANDIDATES: usize = 50; // symbol matches taken before fusion
 pub const RELATED_LIMIT: usize = 50; // max locations per list returned by `related`
 pub const GRAPH_TABLES: &[&str] = &["symbols", "edges", "routes", "consts"]; // tables whose rows belong to a file

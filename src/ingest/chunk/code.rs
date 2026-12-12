@@ -12,7 +12,7 @@ type Span = (usize, usize, Option<String>);
 /// (start_row, end_row, symbol, is_comment)
 type Atom = (usize, usize, Option<String>, bool);
 
-fn parser(grammar: &str) -> Result<Parser> {
+pub(crate) fn parser(grammar: &str) -> Result<Parser> {
     let lang = match grammar {
         "java" => tree_sitter_java::LANGUAGE.into(),
         g => bail!("no tree-sitter grammar compiled in for {g}"),

@@ -1,13 +1,15 @@
 //! The query side, turning a query into ranked results.
 //!
-//! One module per retriever (`lexical`; semantic and symbol come with their groups), line localisation and rank fusion
+//! One module per retriever (`lexical`, `semantic`, `symbol`), line localisation and rank fusion
 //! (RRF + grouping by file); `assemble` dedupes overlapping chunks and keeps the response in budget.
 //! Depends only on config, sources, text, embedding and store; never uses `ingest` or `server`.
 pub mod assemble;
 pub mod fusion;
 pub mod lexical;
 pub mod localise;
+pub mod related;
 pub mod semantic;
+pub mod symbol;
 
 use serde::Serialize;
 
