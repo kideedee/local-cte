@@ -20,6 +20,7 @@ tests/                 integration tests mirroring the Python tests/ tree; tests
 
 ## Store
 - SQL and `rusqlite` only inside `store/`; `store/connection.rs` opens the connection (WAL PRAGMAs) and ensures the schema. Functions take a `&Connection` and never commit; the caller owns the transaction.
+- Outside `store/` the connection type is `store::Connection`; `store::begin` / `commit` / `rollback` are the only transaction calls (BEGIN IMMEDIATE, no-ops when nothing is open).
 - Schema in `store/schema.rs`; any schema change bumps `SCHEMA_VERSION` (`"rust-1"`, derived data, rebuilt on mismatch). `embed-cache.db` uses `PRAGMA user_version = 1001`.
 - Check: `grep -rnE "rusqlite|execute\(|prepare\(" src --exclude-dir=store` must be empty.
 
@@ -32,13 +33,16 @@ tests/                 integration tests mirroring the Python tests/ tree; tests
 
 ## Config
 - Settings, paths and all named constants live in `config.rs`; the home dir comes from `CONTEXT_ENGINE_HOME` read at call time. Functions with a `_with` / `_at` suffix take the paths and environment explicitly so tests never touch the process environment or the real `~/.context-engine`. Model dir: `CONTEXT_ENGINE_MODELS` > `config.toml` `models_dir` > `HOME/models` (no dev-checkout lookup).
-- Exceptions: `store/schema.rs` SCHEMA/SCHEMA_VERSION/CACHE_VERSION, `ingest/sync.rs` STATE.
+- Exceptions: `store/schema.rs` SCHEMA/SCHEMA_VERSION/CACHE_VERSION, `ingest/sync.rs` STATE and SYNCER (shared indexing state and the indexer thread's caches).
 - Check: `grep -rnE "^\s*(pub(\(crate\))? )?(const|static) [A-Z]" src --exclude=config.rs` must only show `store/schema.rs` and `ingest/sync.rs`.
 
 ## Ingest / Retrieve / Server
 - Same split as Python: ingest = sources -> rows (select, chunk, sync, embed worker, graph, routes, resolve); retrieve = query -> results (lexical, semantic, symbol, localise, fusion, assemble, related); server = daemon + MCP tools (a tool validates input, calls other modules, shapes the response; no search logic, no SQL).
 - Runtime (tokio, axum, rmcp, threads) only in `server/`. Locks guarding the lazy model load and the vector matrix are allowed below it.
 - Check: `grep -rnE "tokio|axum|rmcp|std::thread::spawn" src --exclude-dir=server` must be empty (`main.rs` excepted for the runtime builder if needed).
+
+- Logging uses the `log` facade (`log::warn!` etc.); `server/daemon.rs` installs the logger that writes `daemon.log`. Library modules never print.
+- `ingest::sync::Syncer` holds the skip / rule caches Python keeps in module globals, plus the two replaceable steps (`read`, `index`) tests hook; tests build their own `Syncer` and `State`, the daemon uses the `sync_repo` / `sync_all` wrappers on the shared ones.
 
 ## Fixtures
 - `tests/fixtures/gen_fixtures.py` runs the Python implementation and writes the golden files: `uv run --project <python clone> python tests/fixtures/gen_fixtures.py --python-src <python clone>/src`. Rust tests compare against them.

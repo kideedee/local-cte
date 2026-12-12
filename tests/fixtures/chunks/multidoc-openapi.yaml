@@ -1,0 +1,7 @@
+openapi: 3.0.0
+paths:
+  /a:
+    get:
+      summary: A
+---
+other: 1

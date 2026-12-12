@@ -1,0 +1,10 @@
+openapi: 3.0.0
+paths:
+  /a:
+    get: &g
+      summary: Shared
+      description: &d text
+    post: *g
+  /b:
+    get:
+      summary: *d

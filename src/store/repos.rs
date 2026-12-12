@@ -62,3 +62,12 @@ pub fn repo_stats(db: &Connection, repo: &str) -> Result<(i64, i64)> {
         |r| Ok((r.get(0)?, r.get(1)?)),
     )?)
 }
+
+/// Local time as `2026-12-12T09:30:00`, the form of `files.indexed_at` and the scan times (Python's `time.strftime`).
+pub fn now_local(db: &Connection) -> Result<String> {
+    Ok(db.query_row(
+        "SELECT strftime('%Y-%m-%dT%H:%M:%S','now','localtime')",
+        [],
+        |r| r.get(0),
+    )?)
+}

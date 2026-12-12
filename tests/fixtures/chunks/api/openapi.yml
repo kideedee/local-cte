@@ -1,0 +1,8 @@
+openapi: 3.1.0
+paths:
+  /v1/{id}:
+    get:
+      operationId: getOne
+      summary: 'Quoted: yes'
+      parameters:
+        - {name: id, in: path}

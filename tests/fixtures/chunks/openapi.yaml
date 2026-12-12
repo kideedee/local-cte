@@ -1,0 +1,55 @@
+openapi: 3.0.0
+info:
+  title: Refunds
+  description: |
+    # not a comment line
+    multi-line
+paths:
+  # refunds
+  /refunds:
+    parameters:
+      - name: shared
+        in: query
+    post:
+      operationId: createRefund
+      summary: Create refund
+      description: >-
+        Creates a refund
+        for an order.
+      parameters:
+        - name: orderId
+          in: query
+        - $ref: '#/components/parameters/Trace'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RefundReq'
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Refund'
+        '400':
+          $ref: '#/components/responses/Bad'
+
+      # trailing comment of post
+
+    get:
+      summary: List refunds
+      responses: {200: {description: ok}}
+    x-internal: true
+
+  /refunds/{id}:
+    delete: {summary: "Del", responses: {204: {description: gone}}}
+    put:
+      summary: Put
+      description: |
+        Block literal
+        # looks like a comment
+  /empty:
+    options:
+components:
+  schemas:
+    Refund: {type: object}

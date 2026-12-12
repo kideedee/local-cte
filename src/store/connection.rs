@@ -39,3 +39,28 @@ pub fn connect_cache_at(path: &Path) -> Result<Connection> {
 pub fn connect_cache() -> Result<Connection> {
     connect_cache_at(&config::cache_db_path())
 }
+
+/// Open a write transaction unless one is open (Python's sqlite3 does this implicitly on the first write).
+/// IMMEDIATE: the index lock makes this process the only writer, and a deferred upgrade could fail without waiting.
+pub fn begin(db: &Connection) -> Result<()> {
+    if db.is_autocommit() {
+        db.execute_batch("BEGIN IMMEDIATE")?;
+    }
+    Ok(())
+}
+
+/// Commit the open transaction, if any.
+pub fn commit(db: &Connection) -> Result<()> {
+    if !db.is_autocommit() {
+        db.execute_batch("COMMIT")?;
+    }
+    Ok(())
+}
+
+/// Roll the open transaction back, if any.
+pub fn rollback(db: &Connection) -> Result<()> {
+    if !db.is_autocommit() {
+        db.execute_batch("ROLLBACK")?;
+    }
+    Ok(())
+}

@@ -2,6 +2,8 @@
 //! (language from extension, kind code / api).
 use crate::config;
 use regex::Regex;
+use std::collections::HashMap;
+use std::sync::Mutex;
 
 /// Glob -> regex. No '/' in pattern: match basename at any depth; else anchored at repo root.
 pub fn glob_re(pat: &str) -> Regex {
@@ -27,8 +29,19 @@ pub fn glob_re(pat: &str) -> Regex {
     Regex::new(&(out + "$")).expect("escaped glob is a valid regex")
 }
 
+/// Is `rel` matched by any of the globs? Compiled globs are kept (Python's `re` caches them too): a sync pass asks
+/// about the same ~30 patterns for every file.
 pub fn matches(rel: &str, pats: &[&str]) -> bool {
-    pats.iter().any(|p| glob_re(p).is_match(rel))
+    #[allow(non_upper_case_globals)] // not a constant: a cache, so it stays out of config.rs
+    static compiled: Mutex<Option<HashMap<String, Regex>>> = Mutex::new(None);
+    let mut guard = compiled.lock().expect("glob cache mutex poisoned");
+    let cache = guard.get_or_insert_with(HashMap::new);
+    pats.iter().any(|p| {
+        cache
+            .entry(p.to_string())
+            .or_insert_with(|| glob_re(p))
+            .is_match(rel)
+    })
 }
 
 /// Python's `fnmatch.fnmatchcase(name, pat)`: `*` crosses '/', `[...]` classes. Port of `fnmatch.translate`.

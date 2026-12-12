@@ -119,6 +119,16 @@ pub struct RrfWeights {
     pub vec: f64,
     pub sym: f64,
 }
+impl RrfWeights {
+    /// weight of a fusion signal (`bm25`, `vec`, `sym`)
+    pub fn of(&self, signal: &str) -> f64 {
+        match signal {
+            "bm25" => self.bm25,
+            "vec" => self.vec,
+            _ => self.sym,
+        }
+    }
+}
 pub const RRF_WEIGHTS: RrfWeights = RrfWeights {
     bm25: 0.5,
     vec: 2.0,
@@ -163,6 +173,8 @@ pub static VI_CHAR: LazyLock<Regex> = LazyLock::new(|| {
 /// Unicode nonspacing marks (category Mn): what `text::fold` drops after NFD (Python filters `unicodedata.category == "Mn"`)
 pub static MARK_NONSPACING: LazyLock<Regex> = LazyLock::new(|| re(r"\p{Mn}"));
 pub static WORD: LazyLock<Regex> = LazyLock::new(|| re(r"\w+"));
+/// letters and digits without `_`: the words of a search query (`retrieve::lexical::tokens`)
+pub static TOKEN_WORD: LazyLock<Regex> = LazyLock::new(|| re(r"[^\W_]+"));
 /// start of a compound identifier (a letter, then word characters), for `text::idents`
 pub static IDENT_WORD: LazyLock<Regex> = LazyLock::new(|| re(r"[^\W\d_]\w*"));
 pub static DIGIT: LazyLock<Regex> = LazyLock::new(|| re(r"^\d$"));

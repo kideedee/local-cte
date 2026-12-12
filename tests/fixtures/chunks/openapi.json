@@ -1,0 +1,34 @@
+{
+  "openapi": "3.0.0",
+  "paths": {
+    "/pets": {
+      "get": {
+        "summary": "List",
+        "parameters": [
+          {
+            "name": "limit"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Pets"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Create"
+      }
+    },
+    "/pets/{id}": {
+      "delete": {
+        "summary": "Del"
+      }
+    }
+  }
+}

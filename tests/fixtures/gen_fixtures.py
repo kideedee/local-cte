@@ -2,8 +2,9 @@
 
 uv run --project W/context-engine-python python tests/fixtures/gen_fixtures.py --python-src W/context-engine-python/src
 
-Writes text.json, sources.json and config.json beside this script. Later groups extend it (chunks, graph, embeddings, tools)."""
-import argparse, fnmatch, itertools, json, os, sys, tempfile
+Writes text.json, sources.json, config.json and chunks.json (+ the sample files under chunks/) beside this script.
+Later groups extend it (graph, embeddings, tools)."""
+import argparse, fnmatch, hashlib, itertools, json, os, sys, tempfile
 from pathlib import Path
 
 ap = argparse.ArgumentParser()
@@ -13,6 +14,7 @@ args = ap.parse_args()
 sys.path.insert(0, args.python_src)
 os.environ["CONTEXT_ENGINE_HOME"] = tempfile.mkdtemp()  # config reads it at import; nothing real is touched
 from context_engine import config, sources, text  # noqa: E402
+from context_engine.ingest.chunk import chunk_file  # noqa: E402
 
 out = Path(args.out)
 
@@ -55,4 +57,126 @@ cfg_file.write_text(pre)
 repos = [{"name": "a", "path": "/tmp/a"}, {"name": 'Việt "q"', "path": "/tmp/Việt\\x\ty"}]
 config._save({"port": 6701, "repos": repos})
 dump("config.json", {"pre": pre, "port": 6701, "repos": repos, "out": cfg_file.read_text()})
+
+# ---- chunks: sample files (written here, so the generator is the single source) and what the Python chunkers make of them
+CH = out / "chunks"
+CH.mkdir(exist_ok=True)
+JAVA_BIG = ("package com.example.refund;\n\nimport java.util.List;\n\n/** Refund service: the class doc. */\n@Service\npublic class RefundService {\n    private static final String BASE = \"/refunds\";\n\n"
+            + "".join(f"    /**\n     * Method {i} javadoc.\n     */\n    @Override\n    public int method{i}(int a) {{\n" + "".join(f"        int v{j} = a + {j}; // step\n" for j in range(25))
+                      + "        return a;\n    }\n\n" for i in range(12))
+            + "    public static class Inner {\n        void deep() {}\n    }\n\n    enum Status { OPEN, CLOSED }\n\n    interface Hook { void run(); }\n}\n")
+JAVA_HUGE = "class Huge {\n    String s = \"\"\"\n" + "".join(f"        line {i} of a text block\n" for i in range(400)) + "    \"\"\";\n}\n"
+JAVA_BIG_METHOD = "class Wide {\n    void giant() {\n" + "".join(f"        call{i}();\n" for i in range(320)) + "    }\n    void after() {}\n}\n"
+SAMPLES = {
+    "Small.java": "package a;\nimport b.C;\npublic class Small {\n  void f() {}\n}\n",
+    "RefundService.java": JAVA_BIG,
+    "Huge.java": JAVA_HUGE,
+    "Wide.java": JAVA_BIG_METHOD,
+    "Controller.java": 'package a;\n\n@Path("/orders")\npublic class OrderController {\n  // Chính sách hoàn tiền\n  @GET @Path("/{id}")\n  public Order get(@PathParam("id") String id) { return repo.find(id); }\n\n'
+                       '  @POST\n  public Response create(Order o) {\n    return Response.ok().build();\n  }\n}\n',
+    "Mild.java": "class Mild {\n" + "".join(f"  void m{i}() {{ int x{i}; }}\n" for i in range(30)) + "  void broken( {\n" + "".join(f"  void n{i}() {{}}\n" for i in range(30)) + "}\n",
+    "Broken.java": "}{ ) ( ;;; class\n" * 50,
+    "Empty.java": "",
+    "NoNewline.java": "class N { void f() {} }",
+    "Crlf.java": "package a;\r\npublic class Crlf {\r\n  void f() {}\r\n}\r\n",
+    "Unicode.java": "class Ünï {\n  String s = \"héllo wörld 😀\";\n  void ñ() {}\n}\n",
+    "main.tf": "".join(f'resource "x" "r{i}" {{\n  name = "n{i}"\n}}\n' for i in range(50)),
+    "app.properties": "a=1\nb=2\n",
+    "script.sh": "#!/bin/sh\necho hi",
+    "blank.sql": "\n\n\n",
+    "plain.yaml": "a: 1\nb:\n  - x\n",
+    "plain.json": '{"a": 1, "paths": {}}\n',
+    "openapi.yaml": """openapi: 3.0.0
+info:
+  title: Refunds
+  description: |
+    # not a comment line
+    multi-line
+paths:
+  # refunds
+  /refunds:
+    parameters:
+      - name: shared
+        in: query
+    post:
+      operationId: createRefund
+      summary: Create refund
+      description: >-
+        Creates a refund
+        for an order.
+      parameters:
+        - name: orderId
+          in: query
+        - $ref: '#/components/parameters/Trace'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RefundReq'
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Refund'
+        '400':
+          $ref: '#/components/responses/Bad'
+
+      # trailing comment of post
+
+    get:
+      summary: List refunds
+      responses: {200: {description: ok}}
+    x-internal: true
+
+  /refunds/{id}:
+    delete: {summary: "Del", responses: {204: {description: gone}}}
+    put:
+      summary: Put
+      description: |
+        Block literal
+        # looks like a comment
+  /empty:
+    options:
+components:
+  schemas:
+    Refund: {type: object}
+""",
+    "swagger.yaml": "swagger: '2.0'\ninfo: {title: t}\npaths:\n  /a:\n    get:\n      summary: A\n      parameters:\n        - name: q\n          in: query\n    HEAD:\n      summary: H\n  /b:\n    patch:\n      summary: B\n",
+    "openapi.json": json.dumps({"openapi": "3.0.0", "paths": {"/pets": {"get": {"summary": "List", "parameters": [{"name": "limit"}], "responses": {"200": {"content": {"application/json": {"schema": {"$ref": "#/components/schemas/Pets"}}}}}},
+                                                                  "post": {"summary": "Create"}}, "/pets/{id}": {"delete": {"summary": "Del"}}}}, indent=2) + "\n",
+    "tabbed.json": '{\n\t"openapi": "3.0.0",\n\t"paths": {\n\t\t"/a": {\n\t\t\t"get": {\n\t\t\t\t"summary": "S"\n\t\t\t},\n\t\t\t"post": {"summary": "P"}\n\t\t}\n\t}\n}\n',
+    "compact.json": '{"openapi":"3.0.0","paths":{"/a":{"get":{"summary":"S"},"put":{"summary":"P"}}}}',
+    "crlf-openapi.yaml": "openapi: 3.0.0\r\npaths:\r\n  /a:\r\n    get:\r\n      summary: A\r\n\r\n    post:\r\n      summary: B\r\n",
+    "nonewline-openapi.yaml": "openapi: 3.0.0\npaths:\n  /a:\n    get:\n      summary: A",
+    "anchors-openapi.yaml": "openapi: 3.0.0\npaths:\n  /a:\n    get: &g\n      summary: Shared\n      description: &d text\n    post: *g\n  /b:\n    get:\n      summary: *d\n",
+    "nopaths-openapi.yaml": "openapi: 3.0.0\ninfo: {title: t}\n",
+    "emptypaths-openapi.yaml": "openapi: 3.0.0\npaths: {}\n",
+    "broken-openapi.yaml": "openapi: 3\npaths: [\n  - : :\n",
+    "multidoc-openapi.yaml": "openapi: 3.0.0\npaths:\n  /a:\n    get:\n      summary: A\n---\nother: 1\n",
+    "api/openapi.yml": "openapi: 3.1.0\npaths:\n  /v1/{id}:\n    get:\n      operationId: getOne\n      summary: 'Quoted: yes'\n      parameters:\n        - {name: id, in: path}\n",
+}
+chunks = {}
+for rel, body in SAMPLES.items():
+    f = CH / rel
+    f.parent.mkdir(parents=True, exist_ok=True)
+    f.write_bytes(body.encode())
+    t = sources.read_text(str(f))
+    lang, kind = sources.file_meta(rel)
+    cs = chunk_file(rel, lang, kind, t)
+    chunks[rel] = {"lang": lang, "kind": kind, "chunks": [
+        {"start": c.start, "end": c.end, "kind": c.kind, "symbol": c.symbol, "sha1": hashlib.sha1(c.text.encode()).hexdigest(), **({"text": c.text} if c.kind == "api" else {})} for c in cs]}
+dump("chunks.json", chunks)
+
+# ---- index rows: what `sync.index_file` stores for those files (files, chunks, FTS) and the embed text / chunk hash
+from context_engine import store  # noqa: E402
+from context_engine.ingest import sync  # noqa: E402
+db = store.connect()
+for rel in SAMPLES:
+    sync.index_file(db, "repo", f"x/{rel}", sources.read_text(str(CH / rel)), 1, 2, "now")
+db.commit()
+rows = db.execute("SELECT f.path,f.lang,f.kind,f.sha1,c.start_line,c.end_line,c.kind,c.symbol,c.hash,t.path,t.body,t.idents FROM chunks c JOIN files f ON f.id=c.file_id "
+                  "JOIN chunks_fts t ON t.rowid=c.id ORDER BY f.path,c.start_line").fetchall()
+HASHES = [("repo", "a/B.java", "B.m", "int x;\n// Chính sách hoàn tiền\nreturn 1;"), ("r", "x.tf", None, ""), ("r", "Ü.java", "Ü", "héllo 😀 getUserName"), ("repo", "a/B.java", "", "plain")]
+dump("index_rows.json", {"rows": rows, "hashes": [[*h, sync.embed_text(*h), sync.chunk_hash(*h)] for h in HASHES], "sha1": [[t, sync.sha1(t)] for t in ["", "abc", "Chính sách 😀"]]})
 print("fixtures written to", out)

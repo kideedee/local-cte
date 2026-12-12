@@ -1,0 +1,560 @@
+{
+ "Small.java": {
+  "lang": "java",
+  "kind": "code",
+  "chunks": [
+   {
+    "start": 1,
+    "end": 5,
+    "kind": "code",
+    "symbol": "Small",
+    "sha1": "ebc6bed36b633517cafc731d8c4cf9fe9e11c436"
+   }
+  ]
+ },
+ "RefundService.java": {
+  "lang": "java",
+  "kind": "code",
+  "chunks": [
+   {
+    "start": 1,
+    "end": 140,
+    "kind": "code",
+    "symbol": "RefundService",
+    "sha1": "621fa39ea306ba950f95696776e39323717c52a2"
+   },
+   {
+    "start": 142,
+    "end": 272,
+    "kind": "code",
+    "symbol": "RefundService.method4",
+    "sha1": "25e72ca020fadee9f5f80c77e47593fd7973860d"
+   },
+   {
+    "start": 274,
+    "end": 413,
+    "kind": "code",
+    "symbol": "RefundService.method8",
+    "sha1": "c0d4cd48c6231a589fc9b8d7f9199b7f62240f97"
+   }
+  ]
+ },
+ "Huge.java": {
+  "lang": "java",
+  "kind": "code",
+  "chunks": [
+   {
+    "start": 1,
+    "end": 2,
+    "kind": "code",
+    "symbol": "Huge",
+    "sha1": "78fc67897f3028caca686a910b1803bdb575fd1c"
+   },
+   {
+    "start": 2,
+    "end": 151,
+    "kind": "code",
+    "symbol": "Huge",
+    "sha1": "caa1ff42c432df3ac0abf32d3485c3272ff06548"
+   },
+   {
+    "start": 152,
+    "end": 301,
+    "kind": "code",
+    "symbol": "Huge",
+    "sha1": "8845f0b5d293f972d96590dfb8aee240b6f0b3de"
+   },
+   {
+    "start": 302,
+    "end": 404,
+    "kind": "code",
+    "symbol": "Huge",
+    "sha1": "3d9a7172fbc081fa885be0fdebe2d41ab3564d3f"
+   }
+  ]
+ },
+ "Wide.java": {
+  "lang": "java",
+  "kind": "code",
+  "chunks": [
+   {
+    "start": 1,
+    "end": 150,
+    "kind": "code",
+    "symbol": "Wide",
+    "sha1": "c7e1305ddcf7872a5b243aa9ac10c2b22338750d"
+   },
+   {
+    "start": 151,
+    "end": 300,
+    "kind": "code",
+    "symbol": "Wide.giant",
+    "sha1": "28f94f68a4b3edce17fcbcdc2ee306a628e6d092"
+   },
+   {
+    "start": 301,
+    "end": 325,
+    "kind": "code",
+    "symbol": "Wide.giant",
+    "sha1": "814c5c4a530b959b6e952fbc28c7b10c171573a7"
+   }
+  ]
+ },
+ "Controller.java": {
+  "lang": "java",
+  "kind": "code",
+  "chunks": [
+   {
+    "start": 1,
+    "end": 13,
+    "kind": "code",
+    "symbol": "OrderController",
+    "sha1": "0d74c03abe2ab4fb7b984cd199c9eeac18d504e5"
+   }
+  ]
+ },
+ "Mild.java": {
+  "lang": "java",
+  "kind": "code",
+  "chunks": [
+   {
+    "start": 1,
+    "end": 63,
+    "kind": "code",
+    "symbol": "Mild",
+    "sha1": "c68e71725c171d7dfd0bd81c38957c7387ef0c6a"
+   }
+  ]
+ },
+ "Broken.java": {
+  "lang": "java",
+  "kind": "code",
+  "chunks": [
+   {
+    "start": 1,
+    "end": 50,
+    "kind": "code",
+    "symbol": null,
+    "sha1": "12cfec8dc5c9209e6db11362ea98c61544caf5ee"
+   }
+  ]
+ },
+ "Empty.java": {
+  "lang": "java",
+  "kind": "code",
+  "chunks": [
+   {
+    "start": 1,
+    "end": 1,
+    "kind": "code",
+    "symbol": null,
+    "sha1": "da39a3ee5e6b4b0d3255bfef95601890afd80709"
+   }
+  ]
+ },
+ "NoNewline.java": {
+  "lang": "java",
+  "kind": "code",
+  "chunks": [
+   {
+    "start": 1,
+    "end": 1,
+    "kind": "code",
+    "symbol": "N",
+    "sha1": "f5f25f70e9ea423bee253dfb1e9cc02747e9907d"
+   }
+  ]
+ },
+ "Crlf.java": {
+  "lang": "java",
+  "kind": "code",
+  "chunks": [
+   {
+    "start": 1,
+    "end": 4,
+    "kind": "code",
+    "symbol": "Crlf",
+    "sha1": "760fe1f4a5698812910ecc109e638f2a47477bea"
+   }
+  ]
+ },
+ "Unicode.java": {
+  "lang": "java",
+  "kind": "code",
+  "chunks": [
+   {
+    "start": 1,
+    "end": 4,
+    "kind": "code",
+    "symbol": "Ünï",
+    "sha1": "5561baf243633a14e09f4119d192f40ccbe8b4ef"
+   }
+  ]
+ },
+ "main.tf": {
+  "lang": "tf",
+  "kind": "code",
+  "chunks": [
+   {
+    "start": 1,
+    "end": 60,
+    "kind": "code",
+    "symbol": null,
+    "sha1": "8824bd962528b993c1661bf00dfecebfb6263aa0"
+   },
+   {
+    "start": 51,
+    "end": 110,
+    "kind": "code",
+    "symbol": null,
+    "sha1": "81b9d78966c461a0e373b614e89a8b2fcfc2b2fd"
+   },
+   {
+    "start": 101,
+    "end": 150,
+    "kind": "code",
+    "symbol": null,
+    "sha1": "5cc515598d431e4184873564d7b6c88700743863"
+   }
+  ]
+ },
+ "app.properties": {
+  "lang": "properties",
+  "kind": "code",
+  "chunks": [
+   {
+    "start": 1,
+    "end": 2,
+    "kind": "code",
+    "symbol": null,
+    "sha1": "009d8b2343a806c6208f48c4aeead21e8388d3de"
+   }
+  ]
+ },
+ "script.sh": {
+  "lang": "shell",
+  "kind": "code",
+  "chunks": [
+   {
+    "start": 1,
+    "end": 2,
+    "kind": "code",
+    "symbol": null,
+    "sha1": "b92763449d7b8b5147a424baed84cb45d83c593a"
+   }
+  ]
+ },
+ "blank.sql": {
+  "lang": "sql",
+  "kind": "code",
+  "chunks": [
+   {
+    "start": 1,
+    "end": 3,
+    "kind": "code",
+    "symbol": null,
+    "sha1": "71853c6197a6a7f222db0f1978c7cb232b87c5ee"
+   }
+  ]
+ },
+ "plain.yaml": {
+  "lang": "yaml",
+  "kind": "code",
+  "chunks": [
+   {
+    "start": 1,
+    "end": 3,
+    "kind": "code",
+    "symbol": null,
+    "sha1": "f522fd49c4807f12bc8d51f101ff580521449c07"
+   }
+  ]
+ },
+ "plain.json": {
+  "lang": "json",
+  "kind": "code",
+  "chunks": [
+   {
+    "start": 1,
+    "end": 1,
+    "kind": "code",
+    "symbol": null,
+    "sha1": "01daf6afc7ad7e5645e5693a2fc51581e58de71e"
+   }
+  ]
+ },
+ "openapi.yaml": {
+  "lang": "yaml",
+  "kind": "api",
+  "chunks": [
+   {
+    "start": 13,
+    "end": 35,
+    "kind": "api",
+    "symbol": "POST /refunds",
+    "sha1": "5336a9c797420d63fa407f569cf1f756f034a12e",
+    "text": "POST /refunds\ncreateRefund\nCreate refund\nCreates a refund for an order.\nparameters: orderId\nschemas: Trace RefundReq Refund Bad"
+   },
+   {
+    "start": 39,
+    "end": 41,
+    "kind": "api",
+    "symbol": "GET /refunds",
+    "sha1": "5e2028cbeaa2b9ed5df3accc599a83994f7a47d2",
+    "text": "GET /refunds\nList refunds"
+   },
+   {
+    "start": 45,
+    "end": 45,
+    "kind": "api",
+    "symbol": "DELETE /refunds/{id}",
+    "sha1": "497bf47fba70eafb0b6312c9b39c230b984a16e1",
+    "text": "DELETE /refunds/{id}\nDel"
+   },
+   {
+    "start": 46,
+    "end": 49,
+    "kind": "api",
+    "symbol": "PUT /refunds/{id}",
+    "sha1": "0fd24003a9ea0482fa49fefb226dfeb451bfa18a",
+    "text": "PUT /refunds/{id}\nPut\nBlock literal\n# looks like a comment\n"
+   }
+  ]
+ },
+ "swagger.yaml": {
+  "lang": "yaml",
+  "kind": "api",
+  "chunks": [
+   {
+    "start": 5,
+    "end": 9,
+    "kind": "api",
+    "symbol": "GET /a",
+    "sha1": "b4875d160a409b91f9fe42922f0c2e5b76ecdc05",
+    "text": "GET /a\nA\nparameters: q"
+   },
+   {
+    "start": 10,
+    "end": 11,
+    "kind": "api",
+    "symbol": "HEAD /a",
+    "sha1": "92733855d9aa9c69c39bd7146b18f8a1a044f04f",
+    "text": "HEAD /a\nH"
+   },
+   {
+    "start": 13,
+    "end": 14,
+    "kind": "api",
+    "symbol": "PATCH /b",
+    "sha1": "2a57ed351dda2109580c64b112b2f6b99707d4fe",
+    "text": "PATCH /b\nB"
+   }
+  ]
+ },
+ "openapi.json": {
+  "lang": "json",
+  "kind": "api",
+  "chunks": [
+   {
+    "start": 5,
+    "end": 23,
+    "kind": "api",
+    "symbol": "GET /pets",
+    "sha1": "acd0c8b811fb45d94958cd00400c3f58e733b540",
+    "text": "GET /pets\nList\nparameters: limit\nschemas: Pets"
+   },
+   {
+    "start": 24,
+    "end": 26,
+    "kind": "api",
+    "symbol": "POST /pets",
+    "sha1": "9082b90fbd489fe929c62f20e40072d8aab116a7",
+    "text": "POST /pets\nCreate"
+   },
+   {
+    "start": 29,
+    "end": 31,
+    "kind": "api",
+    "symbol": "DELETE /pets/{id}",
+    "sha1": "727fdaa0954391bb22712434df678364cc8421d1",
+    "text": "DELETE /pets/{id}\nDel"
+   }
+  ]
+ },
+ "tabbed.json": {
+  "lang": "json",
+  "kind": "code",
+  "chunks": [
+   {
+    "start": 5,
+    "end": 7,
+    "kind": "api",
+    "symbol": "GET /a",
+    "sha1": "4893ebd936e40984e6d7acb6802d426503a1dbdf",
+    "text": "GET /a\nS"
+   },
+   {
+    "start": 8,
+    "end": 8,
+    "kind": "api",
+    "symbol": "POST /a",
+    "sha1": "69360c3f925364cc9b3ef1d60623b6972544db87",
+    "text": "POST /a\nP"
+   }
+  ]
+ },
+ "compact.json": {
+  "lang": "json",
+  "kind": "code",
+  "chunks": [
+   {
+    "start": 1,
+    "end": 1,
+    "kind": "api",
+    "symbol": "GET /a",
+    "sha1": "4893ebd936e40984e6d7acb6802d426503a1dbdf",
+    "text": "GET /a\nS"
+   },
+   {
+    "start": 1,
+    "end": 1,
+    "kind": "api",
+    "symbol": "PUT /a",
+    "sha1": "423c3936c0a7356a1e379fbd8f962773ad347e8c",
+    "text": "PUT /a\nP"
+   }
+  ]
+ },
+ "crlf-openapi.yaml": {
+  "lang": "yaml",
+  "kind": "code",
+  "chunks": [
+   {
+    "start": 4,
+    "end": 5,
+    "kind": "api",
+    "symbol": "GET /a",
+    "sha1": "7def47e94e2796fa8e9f44ce8f515d3ccc5a0bcd",
+    "text": "GET /a\nA"
+   },
+   {
+    "start": 7,
+    "end": 8,
+    "kind": "api",
+    "symbol": "POST /a",
+    "sha1": "ab521f40c6668682cd69ff4eee33f51818a40675",
+    "text": "POST /a\nB"
+   }
+  ]
+ },
+ "nonewline-openapi.yaml": {
+  "lang": "yaml",
+  "kind": "code",
+  "chunks": [
+   {
+    "start": 4,
+    "end": 5,
+    "kind": "api",
+    "symbol": "GET /a",
+    "sha1": "7def47e94e2796fa8e9f44ce8f515d3ccc5a0bcd",
+    "text": "GET /a\nA"
+   }
+  ]
+ },
+ "anchors-openapi.yaml": {
+  "lang": "yaml",
+  "kind": "code",
+  "chunks": [
+   {
+    "start": 4,
+    "end": 6,
+    "kind": "api",
+    "symbol": "GET /a",
+    "sha1": "04610706a77b8c0861cc276c2b02a1960056c5ff",
+    "text": "GET /a\nShared\ntext"
+   },
+   {
+    "start": 7,
+    "end": 6,
+    "kind": "api",
+    "symbol": "POST /a",
+    "sha1": "eac44055c930e8ce15a4106d037eca699b28be0e",
+    "text": "POST /a\nShared\ntext"
+   },
+   {
+    "start": 9,
+    "end": 10,
+    "kind": "api",
+    "symbol": "GET /b",
+    "sha1": "0368db033c37f2d6dac635bf0cad0a97357c73f1",
+    "text": "GET /b\ntext"
+   }
+  ]
+ },
+ "nopaths-openapi.yaml": {
+  "lang": "yaml",
+  "kind": "code",
+  "chunks": [
+   {
+    "start": 1,
+    "end": 2,
+    "kind": "code",
+    "symbol": null,
+    "sha1": "87dc2d11643822e04ab12ddd142b2208c4203a7e"
+   }
+  ]
+ },
+ "emptypaths-openapi.yaml": {
+  "lang": "yaml",
+  "kind": "code",
+  "chunks": [
+   {
+    "start": 1,
+    "end": 2,
+    "kind": "code",
+    "symbol": null,
+    "sha1": "6fc2949042171ac35cdfea8815980b7420332696"
+   }
+  ]
+ },
+ "broken-openapi.yaml": {
+  "lang": "yaml",
+  "kind": "code",
+  "chunks": [
+   {
+    "start": 1,
+    "end": 3,
+    "kind": "code",
+    "symbol": null,
+    "sha1": "077f510e82beec122f5bcd26ec40ffd47f9eeca4"
+   }
+  ]
+ },
+ "multidoc-openapi.yaml": {
+  "lang": "yaml",
+  "kind": "code",
+  "chunks": [
+   {
+    "start": 1,
+    "end": 7,
+    "kind": "code",
+    "symbol": null,
+    "sha1": "77e34a66bd63a450bb85ef47606b54db3da14f29"
+   }
+  ]
+ },
+ "api/openapi.yml": {
+  "lang": "yaml",
+  "kind": "api",
+  "chunks": [
+   {
+    "start": 4,
+    "end": 8,
+    "kind": "api",
+    "symbol": "GET /v1/{id}",
+    "sha1": "237afac609c3d3d4c6c0d971cc0348ceffe88ae8",
+    "text": "GET /v1/{id}\ngetOne\nQuoted: yes\nparameters: id"
+   }
+  ]
+ }
+}
