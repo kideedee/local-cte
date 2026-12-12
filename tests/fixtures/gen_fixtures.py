@@ -2,7 +2,7 @@
 
 uv run --project W/context-engine-python python tests/fixtures/gen_fixtures.py --python-src W/context-engine-python/src
 
-Writes text.json, sources.json, config.json and chunks.json (+ the sample files under chunks/) beside this script.
+Writes text.json, sources.json, config.json, chunks.json, index_rows.json and tools.json (+ the sample files under chunks/) beside this script.
 Later groups extend it (graph, embeddings, tools)."""
 import argparse, fnmatch, hashlib, itertools, json, os, sys, tempfile
 from pathlib import Path
@@ -179,4 +179,24 @@ rows = db.execute("SELECT f.path,f.lang,f.kind,f.sha1,c.start_line,c.end_line,c.
                   "JOIN chunks_fts t ON t.rowid=c.id ORDER BY f.path,c.start_line").fetchall()
 HASHES = [("repo", "a/B.java", "B.m", "int x;\n// Chính sách hoàn tiền\nreturn 1;"), ("r", "x.tf", None, ""), ("r", "Ü.java", "Ü", "héllo 😀 getUserName"), ("repo", "a/B.java", "", "plain")]
 dump("index_rows.json", {"rows": rows, "hashes": [[*h, sync.embed_text(*h), sync.chunk_hash(*h)] for h in HASHES], "sha1": [[t, sync.sha1(t)] for t in ["", "abc", "Chính sách 😀"]]})
+# ---- MCP surface: server name, instructions, tool list with input schemas, and the validation errors (tools.json)
+import asyncio  # noqa: E402
+from context_engine.server import mcp  # noqa: E402
+
+
+async def _errors():
+    cases = [("search", {"query": "x", "k": 0}), ("search", {}), ("search", {"query": "a", "repos": ["zz"]}), ("search", {"query": "a", "path_glob": "a[b"}),
+             ("related", {"repo": "x", "symbol": "a"})]
+    res = []
+    for name, a in cases:
+        try:
+            await mcp.call_tool(name, a)
+        except Exception as e:
+            res.append([name, a, str(e).removeprefix(f"Error executing tool {name}: ")])  # the framework prefixes the tool's own ToolError text
+    return res
+
+
+dump("tools.json", {"name": mcp.name, "instructions": mcp.instructions,
+                    "tools": [{"name": t.name, "description": t.description, "inputSchema": t.input_schema} for t in asyncio.run(mcp.list_tools())],
+                    "errors": asyncio.run(_errors())})
 print("fixtures written to", out)

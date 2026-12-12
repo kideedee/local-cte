@@ -215,6 +215,17 @@ pub static VERB_CALL: LazyLock<Regex> = LazyLock::new(|| {
 pub static CONST_NAME: LazyLock<Regex> = LazyLock::new(|| re(r"^(?:[A-Z]\w*\.)*[A-Z][A-Z0-9_]+$"));
 pub const PATH_KEEPING_CALLS: &[&str] = &["replace", "replaceAll", "formatted", "trim", "toString"]; // `Uri.X.replace("{id}", id)` keeps X's route
 
+// ---- server text (the MCP contract, copied from Python) -----------------------------------------------------
+
+pub const SEARCH_DESCRIPTION: &str = "Search all indexed repos; returns ranked chunks {repo, path, start_line, end_line, symbol, kind, score, why, snippet}, grouped by file (<=3 chunks per file).";
+pub const RELATED_DESCRIPTION: &str = "Code graph lookup. With `symbol`: {found, definitions, callers, callees, inherited_by, imported_by}; with `route`: {found, route, handlers, clients}\n(clients = string literals in any repo that normalise to the same path; client `method` is the verb of the call that receives the literal, e.g. `caller.getMono(...)` -> GET, or null when no verb call is found - a null-method client is returned for every method). Locations are {repo, path, line, symbol}. Unknown names give found=false.";
+pub const INDEX_STATUS_DESCRIPTION: &str = "Per-repo file/chunk counts, last scan time and errors.";
+pub const SERVER_NAME: &str = "context-engine";
+pub const SERVER_INSTRUCTIONS: &str =
+    "Search registered code repos. Pass likely English identifiers in `keywords`.";
+pub const INDEXER_BUSY: &str =
+    "indexer is busy (daemon initial index in progress), try again later";
+
 // ---- paths -------------------------------------------------------------------------------------------------
 
 /// `~` / `~/x` -> `$HOME` / `$HOME/x` (Python's `Path.expanduser`)

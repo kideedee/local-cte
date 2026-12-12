@@ -7,6 +7,7 @@ pub mod assemble;
 pub mod fusion;
 pub mod lexical;
 pub mod localise;
+pub mod semantic;
 
 use serde::Serialize;
 
@@ -16,10 +17,10 @@ use serde::Serialize;
 pub struct Hit {
     pub repo: String,
     pub path: String,
-    pub kind: String,
     pub start_line: i64,
     pub end_line: i64,
     pub symbol: Option<String>,
+    pub kind: String,
     pub score: f64,
     pub why: Vec<String>,
     pub snippet: String,

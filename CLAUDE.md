@@ -33,6 +33,7 @@ tests/                 integration tests mirroring the Python tests/ tree; tests
 
 ## Config
 - Settings, paths and all named constants live in `config.rs`; the home dir comes from `CONTEXT_ENGINE_HOME` read at call time. Functions with a `_with` / `_at` suffix take the paths and environment explicitly so tests never touch the process environment or the real `~/.context-engine`. Model dir: `CONTEXT_ENGINE_MODELS` > `config.toml` `models_dir` > `HOME/models` (no dev-checkout lookup).
+- The MCP contract strings (server name, instructions, tool descriptions) and CLI messages shared with tests live in `config.rs` too.
 - Exceptions: `store/schema.rs` SCHEMA/SCHEMA_VERSION/CACHE_VERSION, `ingest/sync.rs` STATE and SYNCER (shared indexing state and the indexer thread's caches).
 - Check: `grep -rnE "^\s*(pub(\(crate\))? )?(const|static) [A-Z]" src --exclude=config.rs` must only show `store/schema.rs` and `ingest/sync.rs`.
 
@@ -43,6 +44,9 @@ tests/                 integration tests mirroring the Python tests/ tree; tests
 
 - Logging uses the `log` facade (`log::warn!` etc.); `server/daemon.rs` installs the logger that writes `daemon.log`. Library modules never print.
 - `ingest::sync::Syncer` holds the skip / rule caches Python keeps in module globals, plus the two replaceable steps (`read`, `index`) tests hook; tests build their own `Syncer` and `State`, the daemon uses the `sync_repo` / `sync_all` wrappers on the shared ones.
+
+## CLI / Server tests
+- `cli::Ctx` carries config / db / lock paths and the lock wait, so CLI tests never touch the process environment; `server/tools/*::run` take the connection, repos and `State` explicitly. `tests/server_http.rs` starts the real binary on a free port with a temp `CONTEXT_ENGINE_HOME`.
 
 ## Fixtures
 - `tests/fixtures/gen_fixtures.py` runs the Python implementation and writes the golden files: `uv run --project <python clone> python tests/fixtures/gen_fixtures.py --python-src <python clone>/src`. Rust tests compare against them.

@@ -1,0 +1,195 @@
+{
+ "name": "context-engine",
+ "instructions": "Search registered code repos. Pass likely English identifiers in `keywords`.",
+ "tools": [
+  {
+   "name": "search",
+   "description": "Search all indexed repos; returns ranked chunks {repo, path, start_line, end_line, symbol, kind, score, why, snippet}, grouped by file (<=3 chunks per file).",
+   "inputSchema": {
+    "properties": {
+     "query": {
+      "default": "",
+      "description": "Natural-language question in English (Vietnamese words are not indexed).",
+      "title": "Query",
+      "type": "string"
+     },
+     "keywords": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Likely English identifiers / terms that code would contain (e.g. for 'where are refunds handled' pass ['refund', 'RefundService']). Greatly improves recall.",
+      "title": "Keywords"
+     },
+     "repos": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Repos"
+     },
+     "langs": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Langs"
+     },
+     "path_glob": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Path Glob"
+     },
+     "kind": {
+      "anyOf": [
+       {
+        "enum": [
+         "code",
+         "api"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Kind"
+     },
+     "k": {
+      "default": 10,
+      "title": "K",
+      "type": "integer"
+     }
+    },
+    "title": "searchArguments",
+    "type": "object"
+   }
+  },
+  {
+   "name": "index_status",
+   "description": "Per-repo file/chunk counts, last scan time and errors.",
+   "inputSchema": {
+    "properties": {},
+    "title": "index_statusArguments",
+    "type": "object"
+   }
+  },
+  {
+   "name": "related",
+   "description": "Code graph lookup. With `symbol`: {found, definitions, callers, callees, inherited_by, imported_by}; with `route`: {found, route, handlers, clients}\n(clients = string literals in any repo that normalise to the same path; client `method` is the verb of the call that receives the literal, e.g. `caller.getMono(...)` -> GET, or null when no verb call is found - a null-method client is returned for every method). Locations are {repo, path, line, symbol}. Unknown names give found=false.",
+   "inputSchema": {
+    "properties": {
+     "repo": {
+      "description": "Repo that owns the symbol, or the server of the route.",
+      "title": "Repo",
+      "type": "string"
+     },
+     "symbol": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Symbol name: `method`, `Class` or `Class.method`.",
+      "title": "Symbol"
+     },
+     "route": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "HTTP route, e.g. `POST /refunds/{id}` (method optional).",
+      "title": "Route"
+     }
+    },
+    "required": [
+     "repo"
+    ],
+    "title": "relatedArguments",
+    "type": "object"
+   }
+  }
+ ],
+ "errors": [
+  [
+   "search",
+   {
+    "query": "x",
+    "k": 0
+   },
+   "k must be between 1 and 50, got 0"
+  ],
+  [
+   "search",
+   {},
+   "query and keywords are both empty: provide at least one"
+  ],
+  [
+   "search",
+   {
+    "query": "a",
+    "repos": [
+     "zz"
+    ]
+   },
+   "unknown repo: zz; known: a, Việt \"q\""
+  ],
+  [
+   "search",
+   {
+    "query": "a",
+    "path_glob": "a[b"
+   },
+   "path_glob is not a valid glob: a[b"
+  ],
+  [
+   "related",
+   {
+    "repo": "x",
+    "symbol": "a"
+   },
+   "unknown repo: x; known: a, Việt \"q\""
+  ]
+ ]
+}
