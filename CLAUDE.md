@@ -1,0 +1,47 @@
+# Conventions
+
+Rust port of the Python engine (branch `master` of the same repository); behaviour is the Python engine's, see the workspace's `openspec/changes/rust-port/`.
+
+## Layout
+```
+src/main.rs            calls cli::main
+src/lib.rs
+src/{config,cli,text,embedding}.rs
+src/sources/{mod,files,git,paths}.rs          file, path and git I/O
+src/store/{mod,connection,schema,repos,files,chunks,vectors,graph}.rs
+src/ingest/{mod,select,sync,embed,graph,routes,resolve}.rs + src/ingest/chunk/{mod,base,code,fallback,openapi}.rs
+src/retrieve/{mod,lexical,semantic,symbol,localise,fusion,assemble,related}.rs
+src/server/{mod,daemon,mcp_app}.rs + src/server/tools/{mod,search,related,index_status}.rs
+tests/                 integration tests mirroring the Python tests/ tree; tests/fixtures/ holds Python-generated golden data
+```
+- Dependency direction: `server` -> `ingest` / `retrieve` -> `store` / `sources` / `text` / `embedding` -> `config`. `ingest` and `retrieve` never use each other; nothing below `server` uses `server`.
+- One module per concept; create a module only when the group that needs it starts. Unit tests in `#[cfg(test)]` modules, integration tests in `tests/`, same test names as the Python tests.
+- `anyhow::Result` with context everywhere; no `unwrap()`/`expect()` on I/O, DB or model paths outside tests (a poisoned mutex and compile-time constant regexes are the only `expect`s).
+
+## Store
+- SQL and `rusqlite` only inside `store/`; `store/connection.rs` opens the connection (WAL PRAGMAs) and ensures the schema. Functions take a `&Connection` and never commit; the caller owns the transaction.
+- Schema in `store/schema.rs`; any schema change bumps `SCHEMA_VERSION` (`"rust-1"`, derived data, rebuilt on mismatch). `embed-cache.db` uses `PRAGMA user_version = 1001`.
+- Check: `grep -rnE "rusqlite|execute\(|prepare\(" src --exclude-dir=store` must be empty.
+
+## Sources
+- File reads, stat, git calls, glob/path matching and path-based file metadata live in `sources/`; it holds no indexing policy and uses only `config`. Exceptions: `config.rs` reads/writes `config.toml` and resolves repo paths; `store/connection.rs` and `server/daemon.rs` create `HOME`.
+- Check: `grep -rnE "std::fs|File::|Command::new|read_to_string" src --exclude-dir=sources --exclude=config.rs --exclude=connection.rs --exclude=daemon.rs` must be empty.
+
+## Text
+- `text.rs`: `fold`, `parts`, `idents`, `drop_vi`, `route_norm`; ingest and retrieve both use it, never reimplement. Outputs equal Python's (`tests/fixtures/text.json`).
+
+## Config
+- Settings, paths and all named constants live in `config.rs`; the home dir comes from `CONTEXT_ENGINE_HOME` read at call time. Functions with a `_with` / `_at` suffix take the paths and environment explicitly so tests never touch the process environment or the real `~/.context-engine`. Model dir: `CONTEXT_ENGINE_MODELS` > `config.toml` `models_dir` > `HOME/models` (no dev-checkout lookup).
+- Exceptions: `store/schema.rs` SCHEMA/SCHEMA_VERSION/CACHE_VERSION, `ingest/sync.rs` STATE.
+- Check: `grep -rnE "^\s*(pub(\(crate\))? )?(const|static) [A-Z]" src --exclude=config.rs` must only show `store/schema.rs` and `ingest/sync.rs`.
+
+## Ingest / Retrieve / Server
+- Same split as Python: ingest = sources -> rows (select, chunk, sync, embed worker, graph, routes, resolve); retrieve = query -> results (lexical, semantic, symbol, localise, fusion, assemble, related); server = daemon + MCP tools (a tool validates input, calls other modules, shapes the response; no search logic, no SQL).
+- Runtime (tokio, axum, rmcp, threads) only in `server/`. Locks guarding the lazy model load and the vector matrix are allowed below it.
+- Check: `grep -rnE "tokio|axum|rmcp|std::thread::spawn" src --exclude-dir=server` must be empty (`main.rs` excepted for the runtime builder if needed).
+
+## Fixtures
+- `tests/fixtures/gen_fixtures.py` runs the Python implementation and writes the golden files: `uv run --project <python clone> python tests/fixtures/gen_fixtures.py --python-src <python clone>/src`. Rust tests compare against them.
+
+## Gate (every task)
+`cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test`, and the four greps above.

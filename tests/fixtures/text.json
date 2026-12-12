@@ -1,0 +1,402 @@
+{
+ "fold": [
+  [
+   "Café Über",
+   "cafe uber"
+  ],
+  [
+   "Hà Nội: Đường Nguyễn Huệ, Thành phố Hồ Chí Minh",
+   "ha noi: duong nguyen hue, thanh pho ho chi minh"
+  ],
+  [
+   "ĐÀO TẠO đào tạo",
+   "dao tao dao tao"
+  ],
+  [
+   "İstanbul İSTANBUL",
+   "istanbul istanbul"
+  ],
+  [
+   "ΟΔΥΣΣΕΥΣ Σίσυφος ΑΣ",
+   "οδυσσευς σισυφος ας"
+  ],
+  [
+   "ǅ ẞ Straße",
+   "ǆ ß straße"
+  ],
+  [
+   "é é ậ",
+   "e e a"
+  ],
+  [
+   "नमस्ते हिन्दी",
+   "नमसत हिनदी"
+  ],
+  [
+   "ｆｕｌｌ ＷＩＤＴＨ",
+   "ｆｕｌｌ ｗｉｄｔｈ"
+  ],
+  [
+   "ﬁ ﬂ № ㎏",
+   "ﬁ ﬂ № ㎏"
+  ],
+  [
+   "",
+   ""
+  ],
+  [
+   "plain ascii 123",
+   "plain ascii 123"
+  ]
+ ],
+ "parts": [
+  [
+   "getRefundById",
+   [
+    "get",
+    "refund",
+    "by",
+    "id"
+   ]
+  ],
+  [
+   "refund_service",
+   [
+    "refund",
+    "service"
+   ]
+  ],
+  [
+   "HTTPServer",
+   [
+    "http",
+    "server"
+   ]
+  ],
+  [
+   "HTTPServer2",
+   [
+    "http",
+    "server",
+    "2"
+   ]
+  ],
+  [
+   "parseXMLFile",
+   [
+    "parse",
+    "xml",
+    "file"
+   ]
+  ],
+  [
+   "v2Api",
+   [
+    "v",
+    "2",
+    "api"
+   ]
+  ],
+  [
+   "XMLHttpRequest",
+   [
+    "xml",
+    "http",
+    "request"
+   ]
+  ],
+  [
+   "ABC",
+   [
+    "abc"
+   ]
+  ],
+  [
+   "abc",
+   [
+    "abc"
+   ]
+  ],
+  [
+   "aB",
+   [
+    "a",
+    "b"
+   ]
+  ],
+  [
+   "a1b2",
+   [
+    "a",
+    "1",
+    "b",
+    "2"
+   ]
+  ],
+  [
+   "x_y__z",
+   [
+    "x",
+    "y",
+    "z"
+   ]
+  ],
+  [
+   "CONSTANT_NAME",
+   [
+    "constant",
+    "name"
+   ]
+  ],
+  [
+   "getUserName",
+   [
+    "get",
+    "user",
+    "name"
+   ]
+  ],
+  [
+   "ĐơnHàng",
+   [
+    "n",
+    "h",
+    "ng"
+   ]
+  ],
+  [
+   "caféLatte",
+   [
+    "caf",
+    "latte"
+   ]
+  ],
+  [
+   "٣٤abc",
+   [
+    "٣٤",
+    "abc"
+   ]
+  ],
+  [
+   "ünicodeNameX",
+   [
+    "nicode",
+    "name",
+    "x"
+   ]
+  ],
+  [
+   "",
+   []
+  ],
+  [
+   "_",
+   []
+  ],
+  [
+   "__init__",
+   [
+    "init"
+   ]
+  ],
+  [
+   "A",
+   [
+    "a"
+   ]
+  ],
+  [
+   "Ab",
+   [
+    "ab"
+   ]
+  ],
+  [
+   "ABc",
+   [
+    "a",
+    "bc"
+   ]
+  ],
+  [
+   "ABCd1E",
+   [
+    "ab",
+    "cd",
+    "1",
+    "e"
+   ]
+  ]
+ ],
+ "idents": [
+  [
+   "x = getUserName(max_retry); plain",
+   "name max user get retry"
+  ],
+  [
+   "HTTPServer parseXMLFile v2Api",
+   "2 file xml server http v parse api"
+  ],
+  [
+   "Đơn hàng getOrderById tạo",
+   "order h by get id t ng o"
+  ],
+  [
+   "a_b c-d e.f camelCase 12ab 3dX",
+   "x d a case b camel"
+  ],
+  [
+   "",
+   ""
+  ],
+  [
+   "$ref_id @Path(\"/x\")",
+   "ref id"
+  ],
+  [
+   "über_cool fooBar\nbazQux\tlast_one",
+   "ber one cool last foo baz bar qux"
+  ],
+  [
+   "٣٤abc xY",
+   "y x"
+  ]
+ ],
+ "drop_vi": [
+  [
+   "log.error(\"Lỗi đơn\", e); // kiểm tra unlockOrder",
+   "log.error(\" \", e); //  tra unlockOrder"
+  ],
+  [
+   "Hà Nội unlockOrder",
+   "  unlockOrder"
+  ],
+  [
+   "ĐƠN đơn Đơn",
+   "  "
+  ],
+  [
+   "plain code only",
+   "plain code only"
+  ],
+  [
+   "",
+   ""
+  ],
+  [
+   "ăn ÂN a_ă b",
+   "   b"
+  ]
+ ],
+ "route_norm": [
+  [
+   "/refunds/{refundId}/",
+   "/refunds/{}"
+  ],
+  [
+   "${BASE}/refunds/${id}",
+   "/refunds/{}"
+  ],
+  [
+   "https://Host:8080/Refunds/12?x=1#f",
+   "/refunds/{}"
+  ],
+  [
+   "/a/:id/b/<uid>/{n:int}/%s",
+   "/a/{}/b/{}/{}/{}"
+  ],
+  [
+   "/",
+   "/"
+  ],
+  [
+   "",
+   "/"
+  ],
+  [
+   "/Users/{id}/Orders/%d",
+   "/users/{}/orders/{}"
+  ],
+  [
+   "http://h",
+   "/"
+  ],
+  [
+   "ftp://host/Path/x/",
+   "/path/x"
+  ],
+  [
+   "/x/y?z=/q",
+   "/x/y"
+  ],
+  [
+   "{id}/x",
+   "/x"
+  ],
+  [
+   "${BASE}x/y",
+   "/${base}x/y"
+  ],
+  [
+   "api/v1/Items/42",
+   "/api/v1/items/{}"
+  ],
+  [
+   "/ a b /",
+   "/ a b "
+  ],
+  [
+   "  /pad/{x}  ",
+   "/pad/{}"
+  ],
+  [
+   "/v1/{a}/{b}/",
+   "/v1/{}/{}"
+  ],
+  [
+   "x/y/z",
+   "/x/y/z"
+  ],
+  [
+   "//double//slash/",
+   "/double/slash"
+  ],
+  [
+   "/a#frag",
+   "/a"
+  ],
+  [
+   ":id/rest",
+   "/rest"
+  ],
+  [
+   "<id>/rest",
+   "/rest"
+  ],
+  [
+   "%s/rest",
+   "/rest"
+  ],
+  [
+   "12/rest",
+   "/rest"
+  ],
+  [
+   "/Éé/ĐĐ",
+   "/éé/đđ"
+  ],
+  [
+   "https://h.example/%s/y",
+   "/{}/y"
+  ],
+  [
+   "/{}/x",
+   "/{}/x"
+  ],
+  [
+   "/a/{b/c}/d",
+   "/a/{b/c}/d"
+  ]
+ ]
+}

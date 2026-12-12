@@ -1,0 +1,15 @@
+{
+ "pre": "port = 1\nmodel = \"multilingual-e5-small\"\ndevice = \"cpu\"\nthreads = 3\nmodels_dir = \"m\"\nother = \"dropped\"\n",
+ "port": 6701,
+ "repos": [
+  {
+   "name": "a",
+   "path": "/tmp/a"
+  },
+  {
+   "name": "Việt \"q\"",
+   "path": "/tmp/Việt\\x\ty"
+  }
+ ],
+ "out": "port = 6701\nmodel = \"multilingual-e5-small\"\ndevice = \"cpu\"\nthreads = 3\nmodels_dir = \"m\"\n\n[[repos]]\nname = \"a\"\npath = \"/tmp/a\"\n\n[[repos]]\nname = \"Vi\\u1ec7t \\\"q\\\"\"\npath = \"/tmp/Vi\\u1ec7t\\\\x\\ty\"\n"
+}
