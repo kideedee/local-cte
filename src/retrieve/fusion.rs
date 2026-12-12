@@ -1,6 +1,7 @@
 //! Rank fusion (design D10): Reciprocal Rank Fusion (k = RRF_K) over the BM25, vector and symbol-match chunk lists, then
 //! grouping by file (a file ranks by its best chunk, at most FILE_CHUNKS chunks per file, k files) and snippets.
 //! `why` lists the contributing signals.
+use super::semantic::Vectors;
 use super::{Hit, assemble, lexical, localise};
 use crate::config::{self, RrfWeights};
 use crate::store::Connection;
@@ -49,6 +50,7 @@ fn round6(x: f64) -> f64 {
 #[allow(clippy::too_many_arguments)] // the search filters, as the `search` tool passes them
 pub fn search(
     db: &Connection,
+    vectors: &dyn Vectors,
     repo_paths: &HashMap<String, String>,
     query: &str,
     keywords: &[String],
@@ -59,11 +61,16 @@ pub fn search(
     k: usize,
 ) -> Result<Vec<Hit>> {
     let toks = lexical::tokens(query, keywords);
-    // group 5 adds the `vec` list, group 6 the `sym` list
-    let lists = [(
+    // list order is Python's: bm25, sym (group 6 inserts it here), vec; it decides `why` order
+    let mut lists = vec![(
         "bm25",
         lexical::hits(db, &toks, repos, langs, path_glob, kind)?,
     )];
+    match vectors.hits(db, query, keywords, repos, langs, path_glob, kind) {
+        Ok(v) => lists.push(("vec", v)),
+        // a broken model must not take lexical search down
+        Err(e) => log::error!("semantic search failed, using bm25 only: {e:#}"),
+    }
     let mut files: Vec<((String, String), Vec<Hit>)> = vec![];
     let mut at: HashMap<(String, String), usize> = HashMap::new();
     for c in assemble::dedupe(fuse(&lists)) {

@@ -3,7 +3,8 @@
 use super::super::mcp_app::ToolError;
 use crate::config::Repo;
 use crate::ingest::sync::State;
-use crate::retrieve::{assemble, fusion, semantic};
+use crate::retrieve::semantic::Vectors;
+use crate::retrieve::{assemble, fusion};
 use crate::store::{self, Connection};
 use anyhow::Result;
 use schemars::JsonSchema;
@@ -54,6 +55,7 @@ pub fn run(
     db: &Connection,
     repos: &[Repo],
     state: &Mutex<State>,
+    vectors: &dyn Vectors,
     a: Args,
     limit: usize,
 ) -> Result<Value> {
@@ -97,6 +99,7 @@ pub fn run(
     let langs = a.langs.clone().unwrap_or_default();
     let results = fusion::search(
         db,
+        vectors,
         &known,
         &a.query,
         &kw,
@@ -110,7 +113,7 @@ pub fn run(
         let s = state.lock().expect("state mutex poisoned");
         (s.indexing, s.errors.keys().cloned().collect::<Vec<_>>())
     };
-    let status = json!({"indexing": indexing, "stale": stale, "last_indexed_at": store::last_scan_any(db)?, "semantic": semantic::status(db)});
+    let status = json!({"indexing": indexing, "stale": stale, "last_indexed_at": store::last_scan_any(db)?, "semantic": vectors.status(db)?});
     let (results, truncated) = assemble::fit_with(&results, &status, limit);
     Ok(json!({"results": results, "truncated": truncated, "status": status}))
 }

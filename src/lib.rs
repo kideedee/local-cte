@@ -1,5 +1,6 @@
 pub mod cli;
 pub mod config;
+pub mod embedding;
 pub mod ingest;
 pub mod retrieve;
 pub mod server;

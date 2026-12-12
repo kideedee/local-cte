@@ -3,7 +3,7 @@
 //! Parses arguments and calls config / store / ingest / server; holds no indexing or search logic. Errors go to stderr
 //! with exit code 1 (argument errors: clap's exit code 2).
 use crate::ingest::sync::{self, STATE};
-use crate::{config, server, sources, store};
+use crate::{config, embedding, server, sources, store};
 use anyhow::{Result, bail};
 use clap::{Parser, Subcommand};
 use std::io::Write;
@@ -158,7 +158,12 @@ fn run(cli: Cli) -> Result<()> {
             if !bad.is_empty() {
                 bail!("unknown model: {}", bad.join(", "));
             }
-            bail!("models: available after group 5");
+            for n in &names {
+                writeln!(out, "downloading {n} ...")?;
+                out.flush()?;
+                embedding::download(n)?;
+            }
+            writeln!(out, "done: {}", names.join(", "))?;
         }
         Cmd::Repo(RepoCmd::Add { path, name }) => writeln!(
             out,

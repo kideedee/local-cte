@@ -4,6 +4,7 @@ use context_engine::config;
 use context_engine::ingest::sync::Syncer;
 use context_engine::retrieve::fusion::search;
 use context_engine::retrieve::lexical::tokens;
+use context_engine::retrieve::semantic::Off;
 use context_engine::store;
 use std::collections::{BTreeSet, HashMap};
 
@@ -50,7 +51,7 @@ fn test_index_search_delete() {
     let paths = HashMap::from([("repo".to_string(), r.to_string_lossy().into_owned())]);
     let s = |q: &str, repos: &[&str], g: Option<&str>, kind: Option<&str>| {
         let repos: Vec<String> = repos.iter().map(|s| s.to_string()).collect();
-        search(&db, &paths, q, &[], &repos, &[], g, kind, 10).unwrap()
+        search(&db, &Off, &paths, q, &[], &repos, &[], g, kind, 10).unwrap()
     };
     let q = |q: &str| s(q, &[], None, None);
     let names =
@@ -109,6 +110,7 @@ fn test_equal_bm25_scores_rank_by_path_on_every_rebuild() {
         let paths = HashMap::from([("repo".to_string(), r.to_string_lossy().into_owned())]);
         let got: Vec<String> = search(
             &db,
+            &Off,
             &paths,
             "chargebackWindow",
             &[],

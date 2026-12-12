@@ -2,7 +2,7 @@
 
 uv run --project W/context-engine-python python tests/fixtures/gen_fixtures.py --python-src W/context-engine-python/src
 
-Writes text.json, sources.json, config.json, chunks.json, index_rows.json and tools.json (+ the sample files under chunks/) beside this script.
+Writes text.json, sources.json, config.json, chunks.json, index_rows.json, tools.json and embeddings.json (+ the sample files under chunks/) beside this script.
 Later groups extend it (graph, embeddings, tools)."""
 import argparse, fnmatch, hashlib, itertools, json, os, sys, tempfile
 from pathlib import Path
@@ -199,4 +199,22 @@ async def _errors():
 dump("tools.json", {"name": mcp.name, "instructions": mcp.instructions,
                     "tools": [{"name": t.name, "description": t.description, "inputSchema": t.input_schema} for t in asyncio.run(mcp.list_tools())],
                     "errors": asyncio.run(_errors())})
+# ---- embeddings (embeddings.json): 20 texts embedded by the real qwen3 model (queries with the query prefix, documents with the doc prefix)
+from context_engine import embedding  # noqa: E402
+if not embedding.available(config.MODEL):  # the temp HOME above has no models: use the shared model dir
+    config.MODELS_DIR = Path.home() / ".context-engine" / "models"
+LONG = "public void process() {\n" + "".join(f"    int value{i} = compute(item{i}) + offset;\n" for i in range(400)) + "}"  # > EMBED_MAX_TOKENS: truncated
+QUERIES = ["where are refunds handled", "how is the order status changed", "cách tính phí vận chuyển", "RefundService.cancel", "POST /api/v1/orders", "x",
+           "database connection pool settings", "ünïcode Straße İstanbul", "retry with exponential backoff", "which class validates the JWT token"]
+DOCS = ["repo/src/RefundService.java\nRefundService.cancel\npublic void cancel(Long id) { repo.delete(id); }", "repo/README.md\n\n# Orders\nCreate an order with POST /orders.",
+        "repo/a/B.java\nB.m\nint x = 1;\nreturn x;", "repo/openapi.yaml\nGET /refunds/{id}\nget: summary: fetch a refund", "repo/x.tf\n\n", LONG,
+        "repo/app.properties\n\nspring.datasource.hikari.maximum-pool-size=20", "repo/Ü.java\nÜ\nclass Ü { String héllo = \"😀\"; }",
+        "repo/Retry.java\nRetry.run\nfor (int i = 0; i < 5; i++) { try { return call(); } catch (Exception e) { sleep(100L << i); } }", "a"]
+embs = embedding.get(config.MODEL)
+assert embs is not None, "qwen3 model files missing"
+vq, vd = embs.embed(QUERIES, query=True), embs.embed(DOCS)
+dump("embeddings.json", {"model": config.MODEL, "revision": config.MODEL_SPECS[config.MODEL]["revision"],
+                         "texts": [[t, True, [round(float(x), 7) for x in v]] for t, v in zip(QUERIES, vq)] + [[t, False, [round(float(x), 7) for x in v]] for t, v in zip(DOCS, vd)],
+                         "keys": [[m, h, embedding.key(m, h)] for m in config.MODEL_SPECS for h in ("abc", "")],
+                         "int8": [[[0.5, -0.5, 0.0039, 0.0118, 1.0, -1.0, 0.999, 0.00393700787], embedding.to_int8(__import__("numpy").array([0.5, -0.5, 0.0039, 0.0118, 1.0, -1.0, 0.999, 0.00393700787], __import__("numpy").float32)).tolist()]]})
 print("fixtures written to", out)

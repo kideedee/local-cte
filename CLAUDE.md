@@ -7,7 +7,7 @@ Rust port of the Python engine (branch `master` of the same repository); behavio
 src/main.rs            calls cli::main
 src/lib.rs
 src/{config,cli,text,embedding}.rs
-src/sources/{mod,files,git,paths}.rs          file, path and git I/O
+src/sources/{mod,files,git,paths,download}.rs  file, path, git and network I/O
 src/store/{mod,connection,schema,repos,files,chunks,vectors,graph}.rs
 src/ingest/{mod,select,sync,embed,graph,routes,resolve}.rs + src/ingest/chunk/{mod,base,code,fallback,openapi}.rs
 src/retrieve/{mod,lexical,semantic,symbol,localise,fusion,assemble,related}.rs
@@ -34,8 +34,8 @@ tests/                 integration tests mirroring the Python tests/ tree; tests
 ## Config
 - Settings, paths and all named constants live in `config.rs`; the home dir comes from `CONTEXT_ENGINE_HOME` read at call time. Functions with a `_with` / `_at` suffix take the paths and environment explicitly so tests never touch the process environment or the real `~/.context-engine`. Model dir: `CONTEXT_ENGINE_MODELS` > `config.toml` `models_dir` > `HOME/models` (no dev-checkout lookup).
 - The MCP contract strings (server name, instructions, tool descriptions) and CLI messages shared with tests live in `config.rs` too.
-- Exceptions: `store/schema.rs` SCHEMA/SCHEMA_VERSION/CACHE_VERSION, `ingest/sync.rs` STATE and SYNCER (shared indexing state and the indexer thread's caches).
-- Check: `grep -rnE "^\s*(pub(\(crate\))? )?(const|static) [A-Z]" src --exclude=config.rs` must only show `store/schema.rs` and `ingest/sync.rs`.
+- Exceptions: `store/schema.rs` SCHEMA/SCHEMA_VERSION/CACHE_VERSION, `ingest/sync.rs` STATE and SYNCER (shared indexing state and the indexer thread's caches), `embedding.rs` ENV and LOADED (the one ONNX Runtime environment and the loaded model), `retrieve/semantic.rs` SEMANTIC (the vector matrix).
+- Check: `grep -rnE "^\s*(pub(\(crate\))? )?(const|static) [A-Z]" src --exclude=config.rs` must only show `store/schema.rs`, `ingest/sync.rs`, `embedding.rs` and `retrieve/semantic.rs`.
 
 ## Ingest / Retrieve / Server
 - Same split as Python: ingest = sources -> rows (select, chunk, sync, embed worker, graph, routes, resolve); retrieve = query -> results (lexical, semantic, symbol, localise, fusion, assemble, related); server = daemon + MCP tools (a tool validates input, calls other modules, shapes the response; no search logic, no SQL).
@@ -53,3 +53,8 @@ tests/                 integration tests mirroring the Python tests/ tree; tests
 
 ## Gate (every task)
 `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test`, and the four greps above.
+
+## Embedding
+- All `ort` calls live in `embedding.rs`; sessions are CPU-only (`AutoDevicePolicy::PreferCPU`: the default policy picks CoreML on macOS, which rejects the empty KV inputs and drifts from Python). The model is `embedding::Embed`; ingest and retrieve take `&dyn Embed` / `&dyn Vectors`, so tests plug in fakes and never load a model.
+- Anything that reads the real home's cache or model (`semantic::Daemon`, `embedding::get`) is reached only from the daemon's tool calls and embedder thread; in-process tests use `Off` or `Semantic::at(<temp cache>)` (`connect_cache` wipes a cache with another `user_version`).
+- `download-models` skips files that already exist (they only get their final name once complete); delete a file to fetch it again.

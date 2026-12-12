@@ -3,6 +3,7 @@
 use super::tools::{index_status, related, search};
 use crate::config;
 use crate::ingest::sync::STATE;
+use crate::retrieve::semantic::Daemon;
 use crate::store;
 use anyhow::{Result, anyhow};
 use rmcp::model::{
@@ -97,6 +98,7 @@ pub fn call(name: &str, a: Option<JsonObject>) -> CallToolResult {
                 &db,
                 &config::load()?.repos,
                 &STATE,
+                &Daemon,
                 a,
                 config::RESPONSE_CHARS,
             )
@@ -104,7 +106,7 @@ pub fn call(name: &str, a: Option<JsonObject>) -> CallToolResult {
         "related" => related::run(&config::load()?.repos, args(a)?),
         "index_status" => {
             let db = store::connect(true)?;
-            index_status::run(&db, &config::load()?.repos, &STATE)
+            index_status::run(&db, &config::load()?.repos, &STATE, &Daemon)
         }
         _ => Err(ToolError(format!("Unknown tool: {name}")).into()),
     })

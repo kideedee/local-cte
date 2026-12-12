@@ -1,7 +1,7 @@
 //! Daemon process: check the port, set up logging, serve MCP over streamable HTTP on `127.0.0.1:<port>/mcp`, run the
-//! indexer thread, stop gracefully on Ctrl-C / SIGTERM.
+//! indexer and embedder threads, stop gracefully on Ctrl-C / SIGTERM.
 use super::mcp_app::ContextEngine;
-use crate::{config, ingest::sync::poll_forever};
+use crate::{config, ingest::embed::embed_forever, ingest::sync::poll_forever};
 use anyhow::{Context, Result, bail};
 use log::{Level, LevelFilter, Log, Metadata, Record};
 use rmcp::transport::streamable_http_server::{
@@ -70,6 +70,12 @@ pub fn serve() -> Result<()> {
         .spawn(|| {
             let Err(e) = poll_forever(Duration::from_secs(config::POLL_SECONDS));
             log::error!("indexer stopped: {e:#}");
+        })?;
+    std::thread::Builder::new()
+        .name("embedder".into())
+        .spawn(|| {
+            let Err(e) = embed_forever(Duration::from_secs(config::EMBED_POLL_SECONDS));
+            log::error!("embedder stopped: {e:#}");
         })?;
     let rt = tokio::runtime::Builder::new_multi_thread()
         .enable_all()

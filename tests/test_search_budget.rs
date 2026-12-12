@@ -2,6 +2,7 @@ mod common;
 use common::{git, repo};
 use context_engine::config::Repo;
 use context_engine::ingest::sync::{State, Syncer};
+use context_engine::retrieve::semantic::Off;
 use context_engine::server::mcp_app::ok;
 use context_engine::server::tools::search::{Args, run};
 use context_engine::store;
@@ -48,7 +49,7 @@ fn test_search_text_sent_to_client_fits_budget() {
     let db = store::connect_at(&tmp.path().join("i.db"), true).unwrap();
     let state = Mutex::new(State::default());
     Syncer::new().sync_all(&state, &repos, &db, None, false);
-    let v = run(&db, &repos, &state, args("refund", 50), 4000).unwrap(); // RESPONSE_CHARS = 4000
+    let v = run(&db, &repos, &state, &Off, args("refund", 50), 4000).unwrap(); // RESPONSE_CHARS = 4000
     let text = text_of(v);
     let n = text.chars().count();
     assert!(text.contains("\"truncated\": true") && n <= 4000, "{n}");
@@ -66,7 +67,7 @@ fn test_stale_names_the_failing_repo() {
     let db = store::connect_at(&tmp.path().join("i.db"), true).unwrap();
     let state = Mutex::new(State::default());
     Syncer::new().sync_all(&state, &repos, &db, None, false);
-    let v = run(&db, &repos, &state, args("refund", 10), 16000).unwrap();
+    let v = run(&db, &repos, &state, &Off, args("refund", 10), 16000).unwrap();
     let text = text_of(v);
     assert!(text.contains("\"stale\": [\n      \"b\"\n    ]"), "{text}");
 }
