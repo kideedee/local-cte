@@ -191,7 +191,10 @@ async fn daemon_serves_the_three_tools() {
         assert_eq!(text(&res), msg);
     }
     let res = call("search", json!({"query": "a", "repos": ["zz"]})).await;
-    assert_eq!(text(&res), "unknown repo: zz; known: r");
+    assert_eq!(
+        text(&res),
+        "Error executing tool search: unknown repo: zz; known: r"
+    );
     let res = call(
         "related",
         json!({"repo": "r", "symbol": "a", "route": "/x"}),
@@ -199,10 +202,16 @@ async fn daemon_serves_the_three_tools() {
     .await;
     assert_eq!(
         (res.is_error, text(&res).as_str()),
-        (Some(true), "give exactly one of symbol or route")
+        (
+            Some(true),
+            "Error executing tool related: give exactly one of symbol or route"
+        )
     );
     let res = call("related", json!({"repo": "r"})).await;
-    assert_eq!(text(&res), "give exactly one of symbol or route");
+    assert_eq!(
+        text(&res),
+        "Error executing tool related: give exactly one of symbol or route"
+    );
     let res = call("related", json!({"repo": "r", "symbol": "refund"})).await; // graph arrives in group 6
     assert_eq!(res.structured_content.unwrap()["found"], false);
     let res = call(

@@ -192,7 +192,7 @@ async def _errors():
         try:
             await mcp.call_tool(name, a)
         except Exception as e:
-            res.append([name, a, str(e).removeprefix(f"Error executing tool {name}: ")])  # the framework prefixes the tool's own ToolError text
+            res.append([name, a, str(e)])  # wire text: the framework prefixes `Error executing tool <name>: `
     return res
 
 

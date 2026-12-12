@@ -70,15 +70,18 @@ fn args<T: DeserializeOwned>(a: Option<JsonObject>) -> Result<T> {
         .map_err(|e| anyhow!(ToolError(format!("invalid arguments: {e}"))))
 }
 
-/// `f` fails with `ToolError` for input errors (text passed on); anything else is logged and hidden.
+/// `f` fails with `ToolError` for input errors (text passed on); anything else is logged and hidden. As on Python's
+/// wire, both texts carry the framework prefix `Error executing tool <name>: ` (Python's `internal error` is itself a ToolError).
 pub fn tool_errors(name: &str, f: impl FnOnce() -> Result<Value>) -> CallToolResult {
     match f() {
         Ok(v) => ok(v),
         Err(e) => match e.downcast_ref::<ToolError>() {
-            Some(t) => fail(t.0.clone()),
+            Some(t) => fail(format!("Error executing tool {name}: {}", t.0)),
             None => {
                 log::error!("tool {name} failed: {e:#}");
-                fail("internal error, see daemon.log")
+                fail(format!(
+                    "Error executing tool {name}: internal error, see daemon.log"
+                ))
             }
         },
     }

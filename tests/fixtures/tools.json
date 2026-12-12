@@ -158,12 +158,12 @@
     "query": "x",
     "k": 0
    },
-   "k must be between 1 and 50, got 0"
+   "Error executing tool search: k must be between 1 and 50, got 0"
   ],
   [
    "search",
    {},
-   "query and keywords are both empty: provide at least one"
+   "Error executing tool search: query and keywords are both empty: provide at least one"
   ],
   [
    "search",
@@ -173,7 +173,7 @@
      "zz"
     ]
    },
-   "unknown repo: zz; known: a, Việt \"q\""
+   "Error executing tool search: unknown repo: zz; known: a, Việt \"q\""
   ],
   [
    "search",
@@ -181,7 +181,7 @@
     "query": "a",
     "path_glob": "a[b"
    },
-   "path_glob is not a valid glob: a[b"
+   "Error executing tool search: path_glob is not a valid glob: a[b"
   ],
   [
    "related",
@@ -189,7 +189,7 @@
     "repo": "x",
     "symbol": "a"
    },
-   "unknown repo: x; known: a, Việt \"q\""
+   "Error executing tool related: unknown repo: x; known: a, Việt \"q\""
   ]
  ]
 }
