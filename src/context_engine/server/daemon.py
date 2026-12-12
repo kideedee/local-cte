@@ -2,11 +2,12 @@
 import logging, socket, threading
 from contextlib import asynccontextmanager
 from .. import config
-from ..ingest import poll_forever, embed_forever
+from ..ingest import STATE, poll_forever, embed_forever
 from .mcp_app import mcp
 
 
 def start_indexer() -> None:
+    STATE["indexing"] = True  # before either thread starts, so the embedder cannot run ahead of the first index pass
     threading.Thread(target=poll_forever, daemon=True, name="indexer").start()
     threading.Thread(target=embed_forever, daemon=True, name="embedder").start()
 

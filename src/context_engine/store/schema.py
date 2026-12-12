@@ -58,8 +58,18 @@ def ensure_schema(db: sqlite3.Connection, rebuild: bool = True) -> None:
 
 
 def ensure_cache_schema(db: sqlite3.Connection) -> None:
-    if db.execute("PRAGMA user_version").fetchone()[0] != CACHE_VERSION:
-        db.execute("DROP TABLE IF EXISTS vectors")
-        db.execute("CREATE TABLE vectors(hash TEXT PRIMARY KEY, vec BLOB NOT NULL, last_used TEXT NOT NULL) WITHOUT ROWID")
-        db.execute(f"PRAGMA user_version={CACHE_VERSION}")
+    """Empty the cache on version mismatch, in one write transaction with a re-check (the embedder thread and a search can
+    open it at the same time, as in ensure_schema)."""
+    version = lambda: db.execute("PRAGMA user_version").fetchone()[0]
+    if version() == CACHE_VERSION:
+        return
+    db.execute("BEGIN IMMEDIATE")
+    try:
+        if version() != CACHE_VERSION:
+            db.execute("DROP TABLE IF EXISTS vectors")
+            db.execute("CREATE TABLE vectors(hash TEXT PRIMARY KEY, vec BLOB NOT NULL, last_used TEXT NOT NULL) WITHOUT ROWID")
+            db.execute(f"PRAGMA user_version={CACHE_VERSION}")
         db.commit()
+    except BaseException:
+        db.rollback()
+        raise

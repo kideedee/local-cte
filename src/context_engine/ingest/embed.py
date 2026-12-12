@@ -8,7 +8,7 @@ the indexer catches up."""
 import logging, os, time
 from .. import config, embedding, sources, store
 from .chunk import chunk_file
-from .sync import chunk_hash, embed_text
+from .sync import STATE, chunk_hash, embed_text
 
 log = logging.getLogger("context_engine")
 
@@ -68,7 +68,8 @@ def embed_forever(interval: float = config.EMBED_POLL_SECONDS) -> None:
     while True:
         try:
             emb = embedding.get()
-            if emb:
+            # wait for the first index pass: batches cut from a half-built index give other vectors (int8 batch quantisation)
+            if emb and not STATE["indexing"]:
                 # nothing to do while chunks and cache are unchanged: skip the full scan of both
                 # (a chunk skipped because its file changed after indexing gets new ids once re-indexed)
                 sig = (emb.name, store.chunk_sig(db), store.vector_count(cache))
